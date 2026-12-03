@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>AgentSwitch</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      width: 360px;
+      background: #0b1120;
+      color: #f1f5f9;
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      padding: 12px;
+    }
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+    }
+    .title {
+      font-weight: 700;
+      font-size: 14px;
+      color: #38bdf8;
+    }
+    .badge {
+      font-size: 11px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: #1e293b;
+      color: #f59e0b;
+    }
+    .badge.ok { color: #10b981; }
+    .controls {
+      display: flex;
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+    input {
+      flex: 1;
+      background: #182238;
+      border: 1px solid #263554;
+      color: #f1f5f9;
+      border-radius: 6px;
+      padding: 7px 9px;
+      font-size: 12px;
+      outline: none;
+    }
+    input:focus { border-color: #38bdf8; }
+    button {
+      background: #1e293b;
+      color: #e2e8f0;
+      border: 1px solid #334155;
+      border-radius: 6px;
+      padding: 6px 10px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    button.primary {
+      background: #38bdf8;
+      color: #082f49;
+      border-color: #38bdf8;
+      font-weight: 600;
+    }
+    button:hover { filter: brightness(1.1); }
+    .feedback {
+      font-size: 11px;
+      color: #94a3b8;
+      margin-bottom: 8px;
+      min-height: 15px;
+    }
+    .list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      max-height: 340px;
+      overflow-y: auto;
+    }
+    .card {
+      background: #131c31;
+      border: 1px solid #1e293b;
+      border-radius: 7px;
+      padding: 8px 10px;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .card:hover { background: #1d2a44; border-color: #38bdf8; }
+    .card-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .provider {
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      color: #38bdf8;
+    }
+    .status {
+      font-size: 10px;
+      font-weight: 700;
+      padding: 1px 6px;
+      border-radius: 4px;
+    }
+    .status.running { background: #2a1f0b; color: #f59e0b; }
+    .status.done { background: #0b2920; color: #10b981; }
+    .status.idle { background: #1b253b; color: #94a3b8; }
+    .status.closed { background: #151c2b; color: #64748b; }
+    .card-title {
+      font-size: 12px;
+      font-weight: 600;
+      color: #f1f5f9;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .card-sub {
+      font-size: 11px;
+      color: #94a3b8;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <span class="title">⚡ AgentSwitch</span>
+    <span id="statusBadge" class="badge">Connecting...</span>
+  </div>
+  <div class="controls">
+    <input id="queryInput" type="text" placeholder="ZH/EN/DE command (e.g. Claude / deepseek status)" />
+    <button id="goBtn" class="primary">Go</button>
+    <button id="syncBtn" title="Sync open tabs">Sync</button>
+  </div>
+  <div id="feedback" class="feedback">Loading sessions...</div>
+  <div id="sessionList" class="list"></div>
+  <script src="popup.js"></script>
+</body>
+</html>

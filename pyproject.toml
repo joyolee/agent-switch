@@ -1,0 +1,46 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "agent-switch"
+version = "0.1.0"
+description = "Voice-driven semantic switcher and Mission Control for multi-AI / multi-Agent workflows on Windows 10/11."
+readme = "README.md"
+requires-python = ">=3.8"
+license = { text = "MIT" }
+authors = [{ name = "AgentSwitch Contributors" }]
+dependencies = []
+
+[project.optional-dependencies]
+ui = [
+    "pynput>=1.7.6",
+]
+audio = [
+    "sounddevice>=0.4.6",
+    "numpy>=1.21.0",
+]
+asr-onnx = [
+    "onnx-asr[cpu,hub]>=0.5.0",
+    "sounddevice>=0.4.6",
+    "numpy>=1.21.0",
+]
+asr-whisper = [
+    "faster-whisper>=1.0.0",
+    "sounddevice>=0.4.6",
+    "numpy>=1.21.0",
+]
+all-windows = [
+    "pynput>=1.7.6",
+    "sounddevice>=0.4.6",
+    "numpy>=1.21.0",
+]
+dev = [
+    "pytest>=7.4.0",
+]
+
+[project.scripts]
+agentswitch = "agent_switch.app:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]

@@ -1,0 +1,64 @@
+# AgentSwitch v0.1 Configuration Example
+# Copy this file to `config.toml` in the project root (or pass `--config path/to/config.toml`).
+
+[server]
+host = "127.0.0.1"
+port = 18765
+
+[store]
+# SQLite WAL database path (relative to working directory or absolute path)
+db_path = "data/agent_switch.db"
+
+[windows]
+enabled = true
+# Interval in seconds to poll active foreground desktop windows (IDE / Terminal)
+poll_interval_sec = 0.75
+
+[router]
+# Time decay half-life in seconds (30 minutes default)
+recency_half_life_sec = 1800.0
+# Minimum heuristic confidence (0.0 - 1.0) before falling back to optional LLM router
+llm_fallback_threshold = 0.45
+
+[llm]
+enabled = false
+# "openai" (OpenAI-compatible /v1/chat/completions) or "ollama" (/api/chat)
+provider = "openai"
+base_url = "http://127.0.0.1:11434"
+model = "qwen2.5:3b"
+api_key = ""
+timeout_sec = 2.5
+
+[asr]
+# "auto" | "onnx-asr" | "faster-whisper" | "openai" | "text"
+engine = "auto"
+# Default onnx-asr model (multilingual EN/DE/etc., fast CPU ONNX)
+onnx_model = "nemo-parakeet-tdt-0.6b-v3"
+# faster-whisper model: "tiny" (~380ms CPU) | "base" (~750ms CPU) | "small"
+whisper_model = "base"
+whisper_device = "cpu"
+whisper_compute_type = "int8"
+# Set primary language (e.g. "zh", "en", "de") to halve CPU latency, or "" for auto-detect
+whisper_language = "zh"
+# OpenAI-compatible transcription API (optional)
+openai_base_url = "https://api.openai.com/v1"
+openai_api_key = ""
+openai_model = "whisper-1"
+sample_rate = 16000
+max_record_sec = 12.0
+# Optional input device index (leave -1 for system default microphone)
+device_index = -1
+
+[ui]
+enabled = true
+# Start with Mission Control overlay hidden (summon via Ctrl+Shift+Space) or visible
+start_visible = true
+opacity = 0.96
+toast_duration_ms = 5500
+
+[hotkeys]
+enabled = true
+# Hold Alt+Space to record voice command; release to transcribe & switch
+ptt = "alt+space"
+# Toggle Mission Control overlay
+toggle_overlay = "ctrl+shift+space"
