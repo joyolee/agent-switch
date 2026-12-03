@@ -138,6 +138,8 @@ class BridgeServer:
         port: int = 18765,
         on_session_change: Optional[Callable[[Session, Optional[str]], None]] = None,
         on_switch_request: Optional[Callable[[Session], Awaitable[SwitchResult]]] = None,
+        on_tab_index_request: Optional[Callable[[int], Awaitable[SwitchResult]]] = None,
+        on_aliases_update: Optional[Callable[[Dict[str, List[str]]], Dict[str, Any]]] = None,
         on_ws_clients_change: Optional[Callable[[int], None]] = None,
         on_shutdown_request: Optional[Callable[[], None]] = None,
     ) -> None:
@@ -147,6 +149,8 @@ class BridgeServer:
         self.port = port
         self.on_session_change = on_session_change
         self.on_switch_request = on_switch_request
+        self.on_tab_index_request = on_tab_index_request
+        self.on_aliases_update = on_aliases_update
         self.on_ws_clients_change = on_ws_clients_change
         self.on_shutdown_request = on_shutdown_request
 
@@ -411,6 +415,40 @@ class BridgeServer:
             await self._write_http_json(writer, 200, result.to_dict())
             return
 
+        if path == "/aliases" and method == "GET":
+            await self._write_http_json(
+                writer,
+                200,
+                {"aliases": dict(self.router.heuristic.custom_aliases)},
+            )
+            return
+
+        if path == "/aliases" and method == "POST":
+            data = self._parse_json_body(body_bytes)
+            if data is None or not isinstance(data.get("aliases"), dict):
+                await self._write_http_json(writer, 400, {"error": "Expected JSON object with 'aliases' map"})
+                return
+            normalized: Dict[str, List[str]] = {}
+            for k, v in data["aliases"].items():
+                key = str(k).strip().lower()
+                if not key:
+                    continue
+                if isinstance(v, str):
+                    items = [x.strip() for x in v.split(",") if x.strip()]
+                elif isinstance(v, list):
+                    items = [str(x).strip() for x in v if str(x).strip()]
+                else:
+                    continue
+                if items:
+                    normalized[key] = items
+            if self.on_aliases_update is not None:
+                info = self.on_aliases_update(normalized)
+            else:
+                self.router.set_custom_aliases(normalized)
+                info = {"aliases": normalized}
+            await self._write_http_json(writer, 200, {"ok": True, **info})
+            return
+
         if path == "/shutdown" and method == "POST":
             await self._write_http_json(writer, 200, {"ok": True, "message": "Shutting down"})
             if self.on_shutdown_request is not None:
@@ -443,6 +481,14 @@ class BridgeServer:
             query = str(data.get("query", "")).strip()
             sessions = self.store.list_sessions(limit=200, include_closed=True)
             decision = self.router.route(query, sessions)
+            if decision.tab_index is not None:
+                if self.on_tab_index_request is not None:
+                    res = await self.on_tab_index_request(decision.tab_index)
+                else:
+                    res = await self.switch_tab_index_via_extension(decision.tab_index)
+                res.decision = decision
+                res.latency_ms = (time.perf_counter() - t0) * 1000.0
+                return res
             if decision.intent == INTENT_PEEK:
                 return SwitchResult(
                     ok=True,
@@ -534,6 +580,27 @@ class BridgeServer:
             action="error",
             message="No browser extension connected to switch/reopen tab.",
             session=session,
+        )
+
+    async def switch_tab_index_via_extension(self, tab_index: int) -> SwitchResult:
+        """Focus the Nth tab (1-based, or -1 for last tab) in the active browser window."""
+        resp = await self.send_extension_command(
+            "focus_tab_index",
+            {"tab_index": int(tab_index)},
+        )
+        if resp and resp.get("ok"):
+            title = str(resp.get("title") or f"Tab #{tab_index}")
+            label = "last tab" if tab_index == -1 else f"tab #{tab_index}"
+            return SwitchResult(
+                ok=True,
+                action="focused_tab_index",
+                message=f"Switched browser to {label}: {title[:42]}",
+            )
+        err = (resp or {}).get("error") or "Load the Chrome/Edge extension to switch tabs by index."
+        return SwitchResult(
+            ok=False,
+            action="error",
+            message=str(err),
         )
 
     async def _handle_websocket(

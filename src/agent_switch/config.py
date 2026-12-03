@@ -141,6 +141,8 @@ class ASRConfig:
         "Antigravity, Obsidian, ChatGPT, Claude, Gemini, DeepSeek, Perplexity, Kimi, 豆包, 元宝, Grok. "
         "切到, 切回, 打开, 看看状态, 跑完了吗, switch to, open, status, zurück zu, fertig."
     )
+    hotword_biasing: bool = True
+    extra_hotwords: list = field(default_factory=list)
     openai_base_url: str = "https://api.openai.com/v1"
     openai_api_key: str = ""
     openai_model: str = "whisper-1"
@@ -174,12 +176,30 @@ class AppConfig:
     asr: ASRConfig = field(default_factory=ASRConfig)
     ui: UIConfig = field(default_factory=UIConfig)
     hotkeys: HotkeysConfig = field(default_factory=HotkeysConfig)
+    aliases: Dict[str, list] = field(default_factory=dict)
 
 
 def _apply_section(target: Any, values: Dict[str, Any]) -> None:
     for key, value in values.items():
         if hasattr(target, key):
             setattr(target, key, value)
+
+
+def _normalize_aliases(raw_aliases: Dict[str, Any]) -> Dict[str, list]:
+    out: Dict[str, list] = {}
+    for provider, val in raw_aliases.items():
+        key = str(provider).strip().lower()
+        if not key:
+            continue
+        if isinstance(val, str):
+            items = [v.strip() for v in val.split(",") if v.strip()]
+        elif isinstance(val, (list, tuple)):
+            items = [str(v).strip() for v in val if str(v).strip()]
+        else:
+            continue
+        if items:
+            out[key] = items
+    return out
 
 
 def load_config(path: Optional[str] = None) -> AppConfig:
@@ -214,6 +234,8 @@ def load_config(path: Optional[str] = None) -> AppConfig:
         for name, obj in section_map.items():
             if isinstance(raw.get(name), dict):
                 _apply_section(obj, raw[name])
+        if isinstance(raw.get("aliases"), dict):
+            cfg.aliases = _normalize_aliases(raw["aliases"])
 
     # Allow environment overrides for API keys without writing secrets to disk
     if not cfg.llm.api_key and os.environ.get("OPENAI_API_KEY"):

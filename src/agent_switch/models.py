@@ -72,6 +72,8 @@ class RouteDecision:
     candidates: List[ScoredCandidate] = field(default_factory=list)
     peek_summary: str = ""
     peek_sessions: List[Session] = field(default_factory=list)
+    tab_index: Optional[int] = None  # 1-based browser tab index, or -1 for last tab
+    matched_alias: str = ""
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -84,6 +86,8 @@ class RouteDecision:
             "candidates": [c.to_dict() for c in self.candidates[:5]],
             "peek_summary": self.peek_summary,
             "peek_sessions": [s.to_dict() for s in self.peek_sessions[:10]],
+            "tab_index": self.tab_index,
+            "matched_alias": self.matched_alias,
         }
 
 

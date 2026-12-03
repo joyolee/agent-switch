@@ -88,8 +88,10 @@ scripts\start_windows.bat
 | `Esc` | 隐藏浮窗 |
 
 **中 / 英 / 德混说指令示例：**
-- **切换（SWITCH）**：`"切回刚才那个 Claude"` · `"重开 Kimi 报税"` · `"back to deepseek sql"` · `"zurück zu Cursor"` · `"打开豆包"`
-- **瞄一眼（PEEK）**：`"看看状态"` · `"DeepSeek 跑完了吗"` · `"status"` · `"wie weit ist Claude, fertig?"`
+- **切换（SWITCH）**：`"切回刚才那个 Claude"` · `"重开 Kimi 报税"` · `"back to deepseek sql"` · `"zurück zu Cursor"` · `"打开 Chrome"`
+- **自定义昵称（Hotword Biasing + 语音谐音容错）**：在 `config.toml` 的 `[aliases]` 配置后可直接喊昵称，如 `"打开阿柴"`（ChatGPT）、`"切到阿劳"`（Claude）、`"打开 Arthur"`（Cursor）、`"看一下 AT"`（Antigravity）——自动注入 Whisper `hotwords` 偏置，且支持中文同音/英文近似发音容错。
+- **浏览器按序号切标签页**：`"切到 Chrome 第3个标签页"` · `"浏览器最后一个标签页"` · `"third tab"`（需加载 Chrome/Edge 扩展）
+- **瞄一眼（PEEK）**：`"看看状态"` · `"DeepSeek 跑完了吗"` · `"看一下 AT 怎么样了"` · `"status"` · `"wie weit ist Claude, fertig?"`
 
 ---
 
@@ -97,8 +99,10 @@ scripts\start_windows.bat
 
 - `GET /health`：服务健康状态、已连接浏览器扩展数量与会话统计
 - `GET /sessions?limit=50&include_closed=true`：按最近活跃排序返回会话列表
+- `GET /aliases` / `POST /aliases`：查看或热更新自定义昵称（同步刷新路由与 ASR Hotwords）
 - `POST /route`：`{"query": "切到 Claude 重构"}` → 返回意图（`SWITCH` / `PEEK`）、置信度、候选打分与路由耗时（`<5ms`）
-- `POST /switch`：`{"query": "..."}` 或 `{"session_id": 1}` → 直接聚焦标签页 / 重开已关闭对话 URL / 聚焦桌面 IDE 或终端窗口
+- `POST /switch`：`{"query": "..."}` 或 `{"session_id": 1}` → 直接聚焦标签页 / 重开已关闭对话 URL / 按序号切浏览器标签页 / 聚焦桌面 IDE 或终端窗口
+- `POST /shutdown`：优雅退出当前实例（新实例启动时自动调用以实现单实例无缝接管）
 - `WS /ws`：RFC 6455 WebSocket 通道，供 Chrome/Edge 扩展实时同步标签页与 DOM 流式状态
 
 ---

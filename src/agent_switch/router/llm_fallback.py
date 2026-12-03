@@ -144,12 +144,19 @@ class HybridRouter:
         self,
         router_config: Optional[RouterConfig] = None,
         llm_config: Optional[LLMConfig] = None,
+        custom_aliases: Optional[Dict[str, Sequence[str]]] = None,
     ) -> None:
         rc = router_config or RouterConfig()
         lc = llm_config or LLMConfig()
         self.threshold = rc.llm_fallback_threshold
-        self.heuristic = HeuristicRouter(recency_half_life_sec=rc.recency_half_life_sec)
+        self.heuristic = HeuristicRouter(
+            recency_half_life_sec=rc.recency_half_life_sec,
+            custom_aliases=custom_aliases,
+        )
         self.llm = LLMFallbackRouter(lc) if lc.enabled else None
+
+    def set_custom_aliases(self, aliases: Dict[str, Sequence[str]]) -> None:
+        self.heuristic.set_custom_aliases(aliases)
 
     def route(
         self,

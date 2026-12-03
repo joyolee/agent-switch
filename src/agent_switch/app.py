@@ -22,7 +22,7 @@ from .models import (
     SwitchResult,
 )
 from .platform import WindowsController, WindowsWindowWatcher
-from .router import HybridRouter
+from .router import HybridRouter, build_hotword_list
 from .store import SessionStore
 from .ui import GlobalHotkeyManager, MissionControlUI
 from .ui.overlay import ACCENT_AMBER, ACCENT_CYAN, ACCENT_GREEN, ACCENT_RED
@@ -38,7 +38,11 @@ class AgentSwitchApp:
         self.headless = headless or (not config.ui.enabled)
 
         self.store = SessionStore(config.store.db_path)
-        self.router = HybridRouter(config.router, config.llm)
+        self.router = HybridRouter(
+            config.router,
+            config.llm,
+            custom_aliases=config.aliases,
+        )
         self.windows = WindowsController()
         self.watcher = WindowsWindowWatcher(
             self.store,
@@ -53,6 +57,8 @@ class AgentSwitchApp:
             port=config.server.port,
             on_session_change=self._on_session_change,
             on_switch_request=self._execute_switch_session,
+            on_tab_index_request=self._execute_switch_tab_index,
+            on_aliases_update=self.update_aliases,
             on_ws_clients_change=self._on_ws_clients_change,
             on_shutdown_request=self._on_remote_shutdown,
         )
@@ -62,7 +68,7 @@ class AgentSwitchApp:
             max_record_sec=config.asr.max_record_sec,
             device_index=config.asr.device_index,
         )
-        self.asr = create_asr_engine(config.asr)
+        self.asr = create_asr_engine(config.asr, custom_aliases=config.aliases)
         self.voice_ready = self.recorder.available and self.asr.available
 
         self.ui: Optional[MissionControlUI] = None
@@ -211,6 +217,27 @@ class AgentSwitchApp:
     def _on_ws_clients_change(self, count: int) -> None:
         if self.ui is not None:
             self.ui.post_ws_clients(count)
+
+    def update_aliases(self, aliases: dict) -> dict:
+        """Update custom nicknames live across both router and ASR hotword biasing."""
+        self.config.aliases = aliases
+        self.router.set_custom_aliases(aliases)
+        hotwords = build_hotword_list(aliases, self.config.asr.extra_hotwords)
+        if self.config.asr.hotword_biasing:
+            custom_flat = []
+            for vals in aliases.values():
+                custom_flat.extend(vals)
+            self.asr.set_hotwords(hotwords, custom_aliases=custom_flat)
+        logger.info("Updated custom aliases (%d providers) and %d hotwords", len(aliases), len(hotwords))
+        return {"aliases": aliases, "hotwords": hotwords}
+
+    async def _execute_switch_tab_index(self, tab_index: int) -> SwitchResult:
+        res = await self.bridge.switch_tab_index_via_extension(tab_index)
+        if res.ok:
+            browser_hwnd = self.windows.find_browser_hwnd()
+            if browser_hwnd:
+                self.windows.focus_hwnd(browser_hwnd)
+        return res
 
     async def _execute_switch_session(self, session: Session) -> SwitchResult:
         # 1. Desktop IDE / Terminal window via Win32 ctypes

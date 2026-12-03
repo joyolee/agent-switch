@@ -16,6 +16,7 @@ from ..models import (
     ScoredCandidate,
     Session,
 )
+from .phonetics import alias_matches_query
 
 # Multilingual provider aliases (ZH / EN / DE + common ASR phonetic confusions)
 PROVIDER_ALIASES: Dict[str, Tuple[str, ...]] = {
@@ -156,7 +157,7 @@ _SHORT_ASCII_ALIAS_SET = {"ds", "wt", "gpt"}
 _PEEK_PATTERNS: Tuple[re.Pattern, ...] = (
     # Chinese
     re.compile(
-        r"(看看|瞄一眼|瞄一下|状态|跑完了吗|跑完没|好了吗|好没|完成了吗|完成没|有哪些在跑|谁在跑|进度|还在跑吗|怎么样了|概括|总览)"
+        r"(看看|看一下|看下|瞄一眼|瞄一下|状态|跑完了吗|跑完没|好了吗|好没|完成了吗|完成没|最近完成|有哪些在跑|谁在跑|进度|还在跑吗|怎么样了|概括|总览)"
     ),
     # English
     re.compile(
@@ -169,6 +170,78 @@ _PEEK_PATTERNS: Tuple[re.Pattern, ...] = (
         re.IGNORECASE,
     ),
 )
+
+_ZH_NUM_MAP: Dict[str, int] = {
+    "一": 1,
+    "二": 2,
+    "两": 2,
+    "三": 3,
+    "四": 4,
+    "五": 5,
+    "六": 6,
+    "七": 7,
+    "八": 8,
+    "九": 9,
+    "十": 10,
+}
+
+_EN_DE_ORD_MAP: Dict[str, int] = {
+    "first": 1,
+    "1st": 1,
+    "erste": 1,
+    "ersten": 1,
+    "erstes": 1,
+    "second": 2,
+    "2nd": 2,
+    "zweite": 2,
+    "zweiten": 2,
+    "zweites": 2,
+    "third": 3,
+    "3rd": 3,
+    "dritte": 3,
+    "dritten": 3,
+    "drittes": 3,
+    "fourth": 4,
+    "4th": 4,
+    "vierte": 4,
+    "fifth": 5,
+    "5th": 5,
+    "fünfte": 5,
+    "sixth": 6,
+    "6th": 6,
+    "seventh": 7,
+    "7th": 7,
+    "eighth": 8,
+    "8th": 8,
+    "ninth": 9,
+    "9th": 9,
+}
+
+_TAB_WORD_RE = re.compile(r"(标签页|标签|页签|\btab\b|\btabs\b)", re.IGNORECASE)
+_ZH_TAB_IDX_RE = re.compile(r"第\s*([1-9]|1[0-9]|[一二两三四五六七八九十])\s*个?\s*(?:标签页|标签|页签|tab)", re.IGNORECASE)
+_EN_TAB_NUM_RE = re.compile(r"\btab\s*#?\s*([1-9]|1[0-9])\b", re.IGNORECASE)
+_LAST_TAB_RE = re.compile(r"(最后一个\s*(?:标签页|标签|页签|tab)|\blast\s+tab\b|\bletzte[ns]?\s+tab\b)", re.IGNORECASE)
+
+
+def extract_tab_index(query: str) -> Optional[int]:
+    """Extract 1-based browser tab index (or -1 for last tab) if user asked for Nth tab."""
+    text = (query or "").strip()
+    if not text or not _TAB_WORD_RE.search(text):
+        return None
+    if _LAST_TAB_RE.search(text):
+        return -1
+    m_zh = _ZH_TAB_IDX_RE.search(text)
+    if m_zh:
+        tok = m_zh.group(1)
+        return int(tok) if tok.isdigit() else _ZH_NUM_MAP.get(tok)
+    m_en = _EN_TAB_NUM_RE.search(text)
+    if m_en:
+        return int(m_en.group(1))
+    low = text.lower()
+    for word, idx in _EN_DE_ORD_MAP.items():
+        if re.search(rf"\b{re.escape(word)}\s+tab\b", low):
+            return idx
+    return None
 
 _SWITCH_EXPLICIT_PATTERNS: Tuple[re.Pattern, ...] = (
     re.compile(r"(切到|切换|切回|打开|回到|跳到|转到|重开|恢复|去那个)"),
@@ -332,21 +405,59 @@ def tokenize_multilingual(text: str) -> Tuple[List[str], Set[str]]:
     return tokens, cjk_bigrams
 
 
-def extract_providers(query: str) -> List[str]:
-    """Extract canonical provider names mentioned in the query."""
-    low = query.lower()
+def extract_providers(
+    query: str,
+    custom_aliases: Optional[Dict[str, Sequence[str]]] = None,
+) -> List[str]:
+    """Extract canonical provider names mentioned in the query (exact + phonetic aliases)."""
+    hits = extract_provider_matches(query, custom_aliases=custom_aliases)
+    return [prov for prov, _alias, _strength in hits]
+
+
+def extract_provider_matches(
+    query: str,
+    custom_aliases: Optional[Dict[str, Sequence[str]]] = None,
+) -> List[Tuple[str, str, float]]:
+    """Return `(provider, matched_alias, strength)` sorted by strongest match first."""
+    low = (query or "").lower()
     folded = fold_german(low)
-    matched: List[str] = []
+    best_by_provider: Dict[str, Tuple[str, float]] = {}
+
+    # 1. User custom aliases first (exact + phonetic / homophone / fuzzy)
+    if custom_aliases:
+        for provider, aliases in custom_aliases.items():
+            prov = provider.strip().lower()
+            for alias in aliases:
+                ok, strength, _kind = alias_matches_query(query, alias, is_custom=True)
+                if ok:
+                    prev = best_by_provider.get(prov)
+                    if prev is None or strength > prev[1]:
+                        best_by_provider[prov] = (alias, strength + 0.05)
+
+    # 2. Built-in multilingual aliases (exact + phonetic)
     for provider, aliases in PROVIDER_ALIASES.items():
         for alias in aliases:
             if alias in _SHORT_ASCII_ALIAS_SET:
                 if re.search(rf"(?<![a-z0-9]){re.escape(alias)}(?![a-z0-9])", folded):
-                    matched.append(provider)
+                    prev = best_by_provider.get(provider)
+                    if prev is None or 1.0 > prev[1]:
+                        best_by_provider[provider] = (alias, 1.0)
                     break
             elif alias in low or alias in folded:
-                matched.append(provider)
+                prev = best_by_provider.get(provider)
+                if prev is None or 1.0 > prev[1]:
+                    best_by_provider[provider] = (alias, 1.0)
                 break
-    return matched
+            else:
+                ok, strength, _kind = alias_matches_query(query, alias, is_custom=False)
+                if ok:
+                    prev = best_by_provider.get(provider)
+                    if prev is None or strength > prev[1]:
+                        best_by_provider[provider] = (alias, strength)
+
+    ranked = [(prov, alias, st) for prov, (alias, st) in best_by_provider.items()]
+    ranked.sort(key=lambda item: item[2], reverse=True)
+    return ranked
 
 
 def detect_intent(query: str) -> str:
@@ -366,11 +477,18 @@ def detect_intent(query: str) -> str:
     return INTENT_SWITCH
 
 
-def _remove_provider_aliases(query: str, providers: Sequence[str]) -> str:
+def _remove_provider_aliases(
+    query: str,
+    providers: Sequence[str],
+    custom_aliases: Optional[Dict[str, Sequence[str]]] = None,
+) -> str:
     cleaned = query
     for provider in providers:
-        for alias in PROVIDER_ALIASES.get(provider, ()):
-            if alias in _SHORT_ASCII_ALIAS_SET:
+        all_aliases = list(PROVIDER_ALIASES.get(provider, ()))
+        if custom_aliases and provider in custom_aliases:
+            all_aliases.extend(custom_aliases[provider])
+        for alias in all_aliases:
+            if alias.lower() in _SHORT_ASCII_ALIAS_SET or len(alias) <= 2:
                 cleaned = re.sub(
                     rf"(?<![a-z0-9]){re.escape(alias)}(?![a-z0-9])",
                     " ",
@@ -418,10 +536,24 @@ def _format_peek_summary(sessions: Sequence[Session], providers: Sequence[str]) 
 
 
 class HeuristicRouter:
-    """Sub-5ms multilingual (ZH/EN/DE) semantic + time-decay local router."""
+    """Sub-5ms multilingual (ZH/EN/DE) semantic + phonetic alias + time-decay local router."""
 
-    def __init__(self, recency_half_life_sec: float = 1800.0) -> None:
+    def __init__(
+        self,
+        recency_half_life_sec: float = 1800.0,
+        custom_aliases: Optional[Dict[str, Sequence[str]]] = None,
+    ) -> None:
         self.recency_half_life_sec = max(60.0, float(recency_half_life_sec))
+        self.custom_aliases: Dict[str, List[str]] = {}
+        if custom_aliases:
+            self.set_custom_aliases(custom_aliases)
+
+    def set_custom_aliases(self, aliases: Dict[str, Sequence[str]]) -> None:
+        self.custom_aliases = {
+            str(k).strip().lower(): [str(v).strip() for v in vals if str(v).strip()]
+            for k, vals in aliases.items()
+            if str(k).strip()
+        }
 
     def route(
         self,
@@ -434,7 +566,24 @@ class HeuristicRouter:
         now_ts = now if now is not None else time.time()
         clean_query = (query or "").strip()
         intent = detect_intent(clean_query)
-        providers = extract_providers(clean_query)
+        tab_index = extract_tab_index(clean_query)
+        provider_hits = extract_provider_matches(clean_query, custom_aliases=self.custom_aliases)
+        providers = [p for p, _, _ in provider_hits]
+        matched_alias = provider_hits[0][1] if provider_hits else ""
+
+        if tab_index is not None:
+            elapsed = (time.perf_counter() - t0) * 1000.0
+            return RouteDecision(
+                query=clean_query,
+                intent=INTENT_SWITCH,
+                target=None,
+                confidence=0.95,
+                latency_ms=elapsed,
+                source="heuristic",
+                candidates=[],
+                tab_index=tab_index,
+                matched_alias=matched_alias,
+            )
 
         if not sessions:
             elapsed = (time.perf_counter() - t0) * 1000.0
@@ -448,6 +597,7 @@ class HeuristicRouter:
                 candidates=[],
                 peek_summary="No tracked AI sessions yet.",
                 peek_sessions=[],
+                matched_alias=matched_alias,
             )
 
         wants_recency = bool(_RECENCY_HINT_RE.search(clean_query))
@@ -455,8 +605,10 @@ class HeuristicRouter:
         wants_done = bool(_STATUS_DONE_HINT_RE.search(clean_query))
         wants_closed = bool(_STATUS_CLOSED_HINT_RE.search(clean_query))
 
-        # Remove explicit provider names so semantic content tokens are scored cleanly
-        content_query = _remove_provider_aliases(clean_query, providers)
+        # Remove explicit provider names & custom aliases so semantic content tokens are scored cleanly
+        content_query = _remove_provider_aliases(
+            clean_query, providers, custom_aliases=self.custom_aliases
+        )
         q_tokens, q_bigrams = tokenize_multilingual(content_query)
         raw_low = clean_query.lower()
         raw_folded = fold_german(raw_low)
@@ -633,4 +785,6 @@ class HeuristicRouter:
             candidates=scored[:8],
             peek_summary=peek_summary,
             peek_sessions=peek_sessions[:10],
+            tab_index=tab_index,
+            matched_alias=matched_alias,
         )

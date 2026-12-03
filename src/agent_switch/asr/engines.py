@@ -7,12 +7,13 @@ import logging
 import os
 import tempfile
 import time
-from typing import Any, Optional
+from typing import Any, Dict, Optional, Sequence
 from urllib import request as urllib_request
 from urllib.error import URLError
 import uuid
 
 from ..config import ASRConfig
+from ..router.phonetics import build_hotword_list
 from .audio import pcm16_to_wav_bytes
 
 logger = logging.getLogger(__name__)
@@ -31,6 +32,10 @@ class ASREngine:
     name: str = "base"
     available: bool = False
     reason: str = ""
+
+    def set_hotwords(self, hotwords: Sequence[str], custom_aliases: Optional[Sequence[str]] = None) -> None:
+        """Optional hook for engines supporting runtime hotword biasing."""
+        return None
 
     def transcribe(self, pcm_int16: bytes, sample_rate: int = 16000) -> ASRResult:
         raise NotImplementedError
@@ -125,12 +130,15 @@ class FasterWhisperEngine(ASREngine):
         compute_type: str = "int8",
         language: str = "",
         initial_prompt: str = "",
+        hotwords: str = "",
     ) -> None:
         self.model_size = model_size
         self.device = device
         self.compute_type = compute_type
         self.language = (language or "").strip()
+        self._base_prompt = initial_prompt
         self.initial_prompt = initial_prompt
+        self.hotwords = (hotwords or "").strip()
         self._model: Any = None
         try:
             import faster_whisper  # type: ignore  # noqa: F401
@@ -139,6 +147,16 @@ class FasterWhisperEngine(ASREngine):
         except ImportError:
             self.available = False
             self.reason = "faster-whisper not installed (pip install faster-whisper)"
+
+    def set_hotwords(
+        self, hotwords: Sequence[str], custom_aliases: Optional[Sequence[str]] = None
+    ) -> None:
+        self.hotwords = " ".join(w.strip() for w in hotwords if w and w.strip())
+        if custom_aliases:
+            nick_str = ", ".join(w.strip() for w in custom_aliases if w and w.strip())
+            self.initial_prompt = f"{self._base_prompt} 常用昵称: {nick_str}.".strip()
+        else:
+            self.initial_prompt = self._base_prompt
 
     def _ensure_loaded(self) -> Any:
         if self._model is None:
@@ -220,6 +238,7 @@ class FasterWhisperEngine(ASREngine):
                 condition_on_previous_text=False,
                 max_new_tokens=32,
                 initial_prompt=self.initial_prompt or None,
+                hotwords=self.hotwords or None,
             )
             text = " ".join(seg.text.strip() for seg in segments).strip()
             lang = getattr(info, "language", "") or ""
@@ -310,7 +329,27 @@ class OpenAIASREngine(ASREngine):
             )
 
 
-def create_asr_engine(config: ASRConfig) -> ASREngine:
+def _apply_hotword_biasing(
+    engine: ASREngine,
+    config: ASRConfig,
+    custom_aliases: Optional[Dict[str, Sequence[str]]] = None,
+) -> ASREngine:
+    if not config.hotword_biasing:
+        return engine
+    hw_list = build_hotword_list(custom_aliases, config.extra_hotwords)
+    custom_flat = []
+    if custom_aliases:
+        for vals in custom_aliases.values():
+            custom_flat.extend(vals)
+    engine.set_hotwords(hw_list, custom_aliases=custom_flat)
+    return engine
+
+
+def create_asr_engine(
+    config: ASRConfig,
+    *,
+    custom_aliases: Optional[Dict[str, Sequence[str]]] = None,
+) -> ASREngine:
     """Instantiate the requested ASR engine, degrading gracefully to text mode."""
     choice = (config.engine or "auto").lower()
 
@@ -319,7 +358,7 @@ def create_asr_engine(config: ASRConfig) -> ASREngine:
 
     if choice == "onnx-asr":
         eng = OnnxASREngine(config.onnx_model)
-        return eng if eng.available else TextFallbackEngine(eng.reason)
+        return _apply_hotword_biasing(eng, config, custom_aliases) if eng.available else TextFallbackEngine(eng.reason)
 
     if choice == "faster-whisper":
         eng = FasterWhisperEngine(
@@ -329,7 +368,7 @@ def create_asr_engine(config: ASRConfig) -> ASREngine:
             language=config.whisper_language,
             initial_prompt=config.whisper_prompt,
         )
-        return eng if eng.available else TextFallbackEngine(eng.reason)
+        return _apply_hotword_biasing(eng, config, custom_aliases) if eng.available else TextFallbackEngine(eng.reason)
 
     if choice == "openai":
         eng = OpenAIASREngine(
@@ -337,7 +376,7 @@ def create_asr_engine(config: ASRConfig) -> ASREngine:
             api_key=config.openai_api_key,
             model=config.openai_model,
         )
-        return eng if eng.available else TextFallbackEngine(eng.reason)
+        return _apply_hotword_biasing(eng, config, custom_aliases) if eng.available else TextFallbackEngine(eng.reason)
 
     # "auto": onnx-asr (default) -> faster-whisper -> openai (if key set) -> text fallback
     for candidate in (
@@ -351,7 +390,7 @@ def create_asr_engine(config: ASRConfig) -> ASREngine:
         ),
     ):
         if candidate.available:
-            return candidate
+            return _apply_hotword_biasing(candidate, config, custom_aliases)
 
     if config.openai_api_key:
         oa = OpenAIASREngine(
@@ -360,7 +399,7 @@ def create_asr_engine(config: ASRConfig) -> ASREngine:
             model=config.openai_model,
         )
         if oa.available:
-            return oa
+            return _apply_hotword_biasing(oa, config, custom_aliases)
 
     return TextFallbackEngine(
         "No local ASR backend installed (onnx-asr / faster-whisper); degraded to text command mode."

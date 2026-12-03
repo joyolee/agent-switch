@@ -181,6 +181,35 @@ async function handleCommand(msg) {
       return;
     }
 
+    if (command === "focus_tab_index") {
+      const requested = Number(msg.tab_index);
+      let tabs = await chrome.tabs.query({ lastFocusedWindow: true });
+      if (!tabs || !tabs.length) {
+        tabs = await chrome.tabs.query({});
+      }
+      tabs.sort((a, b) => (a.index || 0) - (b.index || 0));
+      if (!tabs.length) {
+        reply(false, { error: "No browser tabs open." });
+        return;
+      }
+      const zeroIdx = requested === -1 ? tabs.length - 1 : requested - 1;
+      if (zeroIdx < 0 || zeroIdx >= tabs.length) {
+        reply(false, { error: `Tab #${requested} out of range (${tabs.length} tabs open).` });
+        return;
+      }
+      const target = tabs[zeroIdx];
+      await chrome.windows.update(target.windowId, { focused: true });
+      await chrome.tabs.update(target.id, { active: true });
+      reply(true, {
+        action: "focused_tab_index",
+        tab_id: target.id,
+        window_id: target.windowId,
+        title: target.title || "",
+        url: target.url || ""
+      });
+      return;
+    }
+
     reply(false, { error: `Unknown command: ${command}` });
   } catch (err) {
     reply(false, { error: String(err) });
