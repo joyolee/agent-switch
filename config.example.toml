@@ -59,8 +59,8 @@ backend = "auto"
 show_dock = true
 # Default outfit vibe: "work" (suit & tie) | "buddy" (casual t-shirt)
 crew_style = "work"
-# Start with full Mission Control overlay visible or hidden
-start_visible = true
+# Start with Spotlight pill hidden (only floating Desk Pets appear; Ctrl+Shift+Space to summon)
+start_visible = false
 opacity = 0.96
 toast_duration_ms = 5500
 
@@ -99,9 +99,9 @@ antigravity = ["AT"]
 
 [personas]
 # Character species & outfit style per provider: "<species>:<style>"
-# Species: shiba | cat | fox | penguin | owl | corgi   Style: work (suit) | buddy (t-shirt)
+# Species: kuro (black cat) | shiba | fox | penguin | calico | corgi   Style: work (suit) | buddy (t-shirt)
 chatgpt = "shiba:buddy"
-claude = "cat:work"
+claude = "kuro:work"
 cursor = "fox:work"
 antigravity = "penguin:buddy"
 

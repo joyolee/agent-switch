@@ -158,7 +158,7 @@ class UIConfig:
     backend: str = "auto"  # "auto" | "webview" | "tkinter"
     show_dock: bool = True
     crew_style: str = "work"  # "work" | "buddy"
-    start_visible: bool = True
+    start_visible: bool = False
     opacity: float = 0.96
     toast_duration_ms: int = 5500
 

@@ -200,10 +200,10 @@ class CrewWebViewUI:
         screen_w, screen_h = _get_screen_size()
         base = f"http://{self.bridge_host}:{self.bridge_port}"
 
-        # 1. Bottom-edge slim AI Crew Dock
-        dock_w, dock_h = 580, 114
-        dock_x = max(20, (screen_w - dock_w) // 2)
-        dock_y = max(40, screen_h - dock_h - 54)
+        # 1. Transparent floating KuroCat-style Pet Bar resting at bottom-right above taskbar
+        dock_w, dock_h = 460, 150
+        dock_x = max(20, screen_w - dock_w - 24)
+        dock_y = max(40, screen_h - dock_h - 44)
 
         self._dock_win = webview.create_window(
             "AgentSwitch Crew Dock",
@@ -215,16 +215,18 @@ class CrewWebViewUI:
             y=dock_y,
             resizable=False,
             frameless=True,
+            transparent=True,
+            shadow=False,
+            focus=False,
             easy_drag=False,
             on_top=True,
             hidden=not self.show_dock,
-            background_color="#080E1C",
         )
 
-        # 2. Full Ctrl+Shift+Space Crew Studio HUD
-        hud_w, hud_h = 880, 620
+        # 2. Ultra-light transparent Spotlight & Dress-Up pill (Ctrl+Shift+Space)
+        hud_w, hud_h = 560, 470
         hud_x = max(20, (screen_w - hud_w) // 2)
-        hud_y = max(40, int(screen_h * 0.10))
+        hud_y = max(56, int(screen_h * 0.14))
 
         self._hud_win = webview.create_window(
             "AgentSwitch Crew Studio",
@@ -236,10 +238,12 @@ class CrewWebViewUI:
             y=hud_y,
             resizable=False,
             frameless=True,
+            transparent=True,
+            shadow=False,
+            focus=True,
             easy_drag=False,
             on_top=True,
             hidden=not self.start_visible,
-            background_color="#080E1C",
         )
 
         def _on_started() -> None:

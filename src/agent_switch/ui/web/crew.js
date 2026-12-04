@@ -1,24 +1,30 @@
-/* AgentSwitch Crew — Vector SVG Cartoon Character & Outfit Library (Work Suit vs Buddy T-Shirt) */
+/* AgentSwitch Crew — KuroCat-Inspired Bold-Ink Desk-Peeking Companion Library */
 (function (global) {
   "use strict";
 
   const SPECIES_LIST = [
-    { id: "shiba", label: "柴犬", emoji: "🐕", accent: "#F59E0B" },
-    { id: "cat", label: "橘猫", emoji: "🐱", accent: "#FB923C" },
-    { id: "fox", label: "小狐狸", emoji: "🦊", accent: "#F97316" },
-    { id: "penguin", label: "小企鹅", emoji: "🐧", accent: "#38BDF8" },
-    { id: "owl", label: "猫头鹰", emoji: "🦉", accent: "#A78BFA" },
-    { id: "corgi", label: "小柯基", emoji: "🐶", accent: "#FBBF24" }
+    { id: "kuro", label: "黑猫", accent: "#FBBF24", tee: "#38BDF8" },
+    { id: "shiba", label: "柴犬", accent: "#F59E0B", tee: "#FB7185" },
+    { id: "fox", label: "狐狸", accent: "#F97316", tee: "#34D399" },
+    { id: "penguin", label: "企鹅", accent: "#38BDF8", tee: "#FBBF24" },
+    { id: "calico", label: "三花", accent: "#FB923C", tee: "#A78BFA" },
+    { id: "corgi", label: "柯基", accent: "#FBBF24", tee: "#60A5FA" }
   ];
 
+  // Map legacy "cat" / "owl" gracefully to kuro / calico
+  const SPECIES_ALIASES = {
+    cat: "kuro",
+    owl: "calico"
+  };
+
   const DEFAULT_SPECIES = {
+    claude: "kuro",
     chatgpt: "shiba",
-    claude: "cat",
     cursor: "fox",
     antigravity: "penguin",
-    deepseek: "owl",
-    gemini: "owl",
-    perplexity: "owl",
+    deepseek: "calico",
+    gemini: "calico",
+    perplexity: "calico",
     kimi: "corgi",
     doubao: "corgi",
     yuanbao: "corgi",
@@ -28,36 +34,45 @@
     vscode: "fox",
     terminal: "penguin",
     powershell: "penguin",
-    obsidian: "owl"
+    obsidian: "kuro"
   };
 
   const SPEECH_LINES = {
     work: {
-      running: "老板，全力赶工中…",
-      done: "老板，写好啦！请审阅",
-      idle: "随时待命，等派活",
-      closed: "休眠中 · 点我唤醒"
+      running: "赶工中…",
+      done: "写好啦！",
+      idle: "待命中",
+      closed: "休眠中"
     },
     buddy: {
-      running: "稍等哈，正在帮你搞~",
-      done: "搞定咯！快来看看~",
-      idle: "喝口咖啡，有事叫我~",
-      closed: "打盹中 Zzz · 点我叫醒"
+      running: "正在搞~",
+      done: "搞定咯~",
+      idle: "摸鱼中~",
+      closed: "打盹 Zzz"
     }
   };
+
+  function normalizeSpecies(sp) {
+    const k = String(sp || "").trim().toLowerCase();
+    if (SPECIES_ALIASES[k]) return SPECIES_ALIASES[k];
+    if (SPECIES_LIST.some((x) => x.id === k)) return k;
+    return "";
+  }
 
   function resolvePersona(provider, personasMap, defaultStyle) {
     const prov = String(provider || "desktop").toLowerCase();
     const raw = (personasMap && personasMap[prov]) || "";
-    let species = DEFAULT_SPECIES[prov] || "shiba";
+    let species = DEFAULT_SPECIES[prov] || "kuro";
     let style = defaultStyle === "buddy" ? "buddy" : "work";
 
     if (raw.includes(":")) {
       const [sp, st] = raw.split(":");
-      if (sp && SPECIES_LIST.some((x) => x.id === sp.trim())) species = sp.trim();
+      const norm = normalizeSpecies(sp);
+      if (norm) species = norm;
       if (st === "work" || st === "buddy") style = st;
-    } else if (raw && SPECIES_LIST.some((x) => x.id === raw.trim())) {
-      species = raw.trim();
+    } else if (raw) {
+      const norm = normalizeSpecies(raw);
+      if (norm) species = norm;
     }
     return { species, style };
   }
@@ -76,250 +91,244 @@
     return bank[status] || bank.idle;
   }
 
-  function renderOutfitSvg(style, accent, status) {
-    if (style === "buddy") {
-      // Casual Crew-Neck T-Shirt + Chest Star + Iced Coffee (idle) or Spark Laptop (running)
-      const teeColor = accent || "#38BDF8";
-      const prop =
-        status === "running"
-          ? `<g class="crew-prop-type">
-               <rect x="27" y="69" width="34" height="16" rx="4" fill="#1E293B" stroke="#94A3B8" stroke-width="1.5"/>
-               <circle cx="44" cy="77" r="2.2" fill="#38BDF8"/>
-             </g>`
-          : status === "idle"
-          ? `<g class="crew-prop-coffee">
-               <rect x="64" y="64" width="12" height="15" rx="3" fill="#F8FAFC" stroke="#94A3B8" stroke-width="1.2"/>
-               <rect x="65" y="69" width="10" height="8" rx="1.5" fill="#92400E" opacity="0.85"/>
-               <line x1="70" y1="57" x2="72" y2="66" stroke="#38BDF8" stroke-width="1.8" stroke-linecap="round"/>
-             </g>`
-          : "";
-      return `
-        <g class="crew-outfit-buddy">
-          <path d="M22 65 C22 55 31 52 44 52 C57 52 66 55 66 65 L68 84 C68 87 65 88 62 88 L26 88 C23 88 20 87 20 84 Z"
-                fill="${teeColor}" stroke="#0F172A" stroke-width="1.8"/>
-          <path d="M35 53 Q44 61 53 53" fill="none" stroke="#F8FAFC" stroke-width="2.4" stroke-linecap="round"/>
-          <polygon points="44,63 46,68 51,68 47,71 48.5,76 44,73 39.5,76 41,71 37,68 42,68"
-                   fill="#FEF08A" opacity="0.95"/>
-          <ellipse cx="22" cy="72" rx="5.5" ry="4.5" fill="#FDE68A" stroke="#0F172A" stroke-width="1.4" class="crew-paw-l"/>
-          <ellipse cx="66" cy="72" rx="5.5" ry="4.5" fill="#FDE68A" stroke="#0F172A" stroke-width="1.4" class="crew-paw-r"/>
-          ${prop}
-        </g>`;
-    }
-
-    // Work Crew: Tailored Navy Suit + White Shirt + Red/Cyan Tie + Gold ID Badge
-    const tieColor = accent === "#38BDF8" ? "#0EA5E9" : "#EF4444";
-    const prop =
-      status === "running"
-        ? `<g class="crew-prop-type">
-             <rect x="26" y="70" width="36" height="16" rx="4" fill="#0F172A" stroke="#38BDF8" stroke-width="1.5"/>
-             <rect x="33" y="74" width="22" height="3" rx="1.5" fill="#38BDF8" opacity="0.85"/>
-             <rect x="37" y="79" width="14" height="2.5" rx="1.2" fill="#A78BFA" opacity="0.85"/>
-           </g>`
-        : "";
-    return `
-      <g class="crew-outfit-work">
-        <path d="M21 65 C21 55 30 52 44 52 C58 52 67 55 67 65 L69 84 C69 87 66 88 63 88 L25 88 C22 88 19 87 19 84 Z"
-              fill="#1E293B" stroke="#0B1120" stroke-width="1.8"/>
-        <!-- White dress shirt V -->
-        <polygon points="35,53 53,53 44,74" fill="#F8FAFC"/>
-        <!-- Suit lapels -->
-        <polygon points="35,53 40,67 30,63" fill="#334155"/>
-        <polygon points="53,53 48,67 58,63" fill="#334155"/>
-        <!-- Tie -->
-        <polygon points="42,56 46,56 47.5,70 44,75 40.5,70" fill="${tieColor}"/>
-        <polygon points="41.5,54 46.5,54 45.5,57.5 42.5,57.5" fill="${tieColor}"/>
-        <!-- Tiny gold employee badge -->
-        <rect x="52" y="65" width="9" height="6" rx="1.5" fill="#FBBF24" stroke="#0F172A" stroke-width="0.9"/>
-        <line x1="54" y1="68" x2="59" y2="68" stroke="#0F172A" stroke-width="1"/>
-        <ellipse cx="21" cy="72" rx="5.5" ry="4.5" fill="#FDE68A" stroke="#0F172A" stroke-width="1.4" class="crew-paw-l"/>
-        <ellipse cx="67" cy="72" rx="5.5" ry="4.5" fill="#FDE68A" stroke="#0F172A" stroke-width="1.4" class="crew-paw-r"/>
-        ${prop}
-      </g>`;
-  }
-
-  function renderEyesSvg(status, y = 37) {
+  function renderEyes(species, status) {
+    const ink = "#16141C";
     if (status === "closed") {
+      const stroke = species === "kuro" ? "#FDE68A" : ink;
       return `
-        <path d="M31 ${y} Q35 ${y + 3} 39 ${y}" fill="none" stroke="#1E293B" stroke-width="2.2" stroke-linecap="round"/>
-        <path d="M49 ${y} Q53 ${y + 3} 57 ${y}" fill="none" stroke="#1E293B" stroke-width="2.2" stroke-linecap="round"/>`;
+        <path d="M32 45 Q37 49 42 45" fill="none" stroke="${stroke}" stroke-width="2.6" stroke-linecap="round"/>
+        <path d="M54 45 Q59 49 64 45" fill="none" stroke="${stroke}" stroke-width="2.6" stroke-linecap="round"/>`;
     }
     if (status === "done") {
+      const stroke = species === "kuro" ? "#FBBF24" : ink;
       return `
-        <path d="M31 ${y + 1} Q35 ${y - 4} 39 ${y + 1}" fill="none" stroke="#1E293B" stroke-width="2.4" stroke-linecap="round"/>
-        <path d="M49 ${y + 1} Q53 ${y - 4} 57 ${y + 1}" fill="none" stroke="#1E293B" stroke-width="2.4" stroke-linecap="round"/>`;
+        <path d="M32 46 Q37 39 42 46" fill="none" stroke="${stroke}" stroke-width="2.8" stroke-linecap="round"/>
+        <path d="M54 46 Q59 39 64 46" fill="none" stroke="${stroke}" stroke-width="2.8" stroke-linecap="round"/>`;
+    }
+    if (species === "kuro") {
+      // Iconic KuroCat big luminous amber-gold eyes!
+      return `
+        <g class="pet-eyes">
+          <ellipse cx="37" cy="44" rx="5.5" ry="6.2" fill="#FBBF24"/>
+          <ellipse cx="59" cy="44" rx="5.5" ry="6.2" fill="#FBBF24"/>
+          <ellipse cx="37.5" cy="44.2" rx="2.5" ry="4.4" fill="#16141C"/>
+          <ellipse cx="59.5" cy="44.2" rx="2.5" ry="4.4" fill="#16141C"/>
+          <circle cx="35.3" cy="41.8" r="1.7" fill="#FFFFFF"/>
+          <circle cx="57.3" cy="41.8" r="1.7" fill="#FFFFFF"/>
+        </g>`;
     }
     return `
-      <g class="crew-eyes">
-        <circle cx="35" cy="${y}" r="3.4" fill="#0F172A"/>
-        <circle cx="53" cy="${y}" r="3.4" fill="#0F172A"/>
-        <circle cx="36.2" cy="${y - 1.2}" r="1.2" fill="#FFFFFF"/>
-        <circle cx="54.2" cy="${y - 1.2}" r="1.2" fill="#FFFFFF"/>
+      <g class="pet-eyes">
+        <circle cx="37" cy="44" r="4.1" fill="${ink}"/>
+        <circle cx="59" cy="44" r="4.1" fill="${ink}"/>
+        <circle cx="38.4" cy="42.5" r="1.5" fill="#FFFFFF"/>
+        <circle cx="60.4" cy="42.5" r="1.5" fill="#FFFFFF"/>
       </g>`;
   }
 
-  function renderHeadSvg(species, status) {
-    const eyes = renderEyesSvg(status, 37);
+  function renderTorsoAndDesk(species, style, status, teeColor, pawColor) {
+    const ink = "#16141C";
+    const isWork = style !== "buddy";
 
-    if (species === "cat") {
+    const outfit = isWork
+      ? `
+        <!-- Crisp Suit Jacket + White Collar + Bold Red Tie -->
+        <path d="M21 80 C21 63 32 58 48 58 C64 58 75 63 75 80 Z"
+              fill="#1E293B" stroke="${ink}" stroke-width="2.6" stroke-linejoin="round"/>
+        <polygon points="39,59 57,59 48,77" fill="#F8FAFC" stroke="${ink}" stroke-width="1.6" stroke-linejoin="round"/>
+        <polygon points="45.5,61 50.5,61 52,75 48,79 44,75" fill="#EF4444" stroke="${ink}" stroke-width="1.4" stroke-linejoin="round"/>
+        <rect x="57" y="69" width="9" height="5.5" rx="1.5" fill="#FBBF24" stroke="${ink}" stroke-width="1.2"/>
+      `
+      : `
+        <!-- Relaxed Crew T-Shirt / Hoodie with Crisp Stripe -->
+        <path d="M21 80 C21 63 32 58 48 58 C64 58 75 63 75 80 Z"
+              fill="${teeColor}" stroke="${ink}" stroke-width="2.6" stroke-linejoin="round"/>
+        <path d="M38 59 Q48 67 58 59" fill="none" stroke="#FFFDF7" stroke-width="2.8" stroke-linecap="round"/>
+        <path d="M25 71 L71 71" stroke="#FFFDF7" stroke-width="2.6" stroke-linecap="round" opacity="0.85"/>
+      `;
+
+    const miniProp =
+      status === "running"
+        ? `
+          <!-- Tiny Bongo-Cat mini keyboard on desk rim -->
+          <rect x="33" y="75" width="30" height="8" rx="3" fill="#F8FAFC" stroke="${ink}" stroke-width="2"/>
+          <line x1="38" y1="79" x2="58" y2="79" stroke="#64748B" stroke-width="1.6" stroke-dasharray="3 2"/>
+        `
+        : !isWork && status === "idle"
+        ? `
+          <!-- Cute iced coffee cup sitting by the desk edge -->
+          <g class="pet-coffee">
+            <rect x="74" y="65" width="11" height="14" rx="2.5" fill="#FFFBEB" stroke="${ink}" stroke-width="1.8"/>
+            <rect x="75.5" y="70" width="8" height="7.5" rx="1" fill="#B45309" opacity="0.82"/>
+            <line x1="80" y1="58" x2="81" y2="66" stroke="#38BDF8" stroke-width="2" stroke-linecap="round"/>
+          </g>
+        `
+        : "";
+
+    const pawStroke = ink;
+    return `
+      <g class="pet-body">
+        ${outfit}
+        <!-- Desk rim -->
+        <path d="M9 80 Q48 77 87 80" fill="none" stroke="${ink}" stroke-width="3.2" stroke-linecap="round"/>
+        ${miniProp}
+        <!-- Signature Bongo/KuroCat Paws resting on desk edge -->
+        <ellipse cx="28" cy="78" rx="8.5" ry="6" fill="${pawColor}" stroke="${pawStroke}" stroke-width="2.4" class="pet-paw-l"/>
+        <ellipse cx="68" cy="78" rx="8.5" ry="6" fill="${pawColor}" stroke="${pawStroke}" stroke-width="2.4" class="pet-paw-r"/>
+      </g>`;
+  }
+
+  function renderHead(species, status) {
+    const ink = "#16141C";
+    const eyes = renderEyes(species, status);
+
+    if (species === "kuro") {
       return `
-        <g class="crew-head">
-          <!-- Cat ears -->
-          <polygon points="22,29 25,10 38,21" fill="#FB923C" stroke="#0F172A" stroke-width="1.8" stroke-linejoin="round"/>
-          <polygon points="26,25 27.5,15 35,21" fill="#FDBA74"/>
-          <polygon points="66,29 63,10 50,21" fill="#FB923C" stroke="#0F172A" stroke-width="1.8" stroke-linejoin="round"/>
-          <polygon points="62,25 60.5,15 53,21" fill="#FDBA74"/>
-          <!-- Face -->
-          <ellipse cx="44" cy="36" rx="23" ry="19.5" fill="#FDBA74" stroke="#0F172A" stroke-width="1.8"/>
-          <!-- Forehead tabby stripes -->
-          <path d="M44 17 L44 23 M39 18 L40 23 M49 18 L48 23" stroke="#EA580C" stroke-width="2" stroke-linecap="round"/>
-          <!-- Cheeks -->
-          <ellipse cx="29" cy="42" rx="4.5" ry="2.6" fill="#FDA4AF" opacity="0.7"/>
-          <ellipse cx="59" cy="42" rx="4.5" ry="2.6" fill="#FDA4AF" opacity="0.7"/>
+        <g class="pet-head">
+          <!-- Pointy expressive black cat ears -->
+          <path d="M22 36 L21 12 L40 24 Z" fill="#1F1D2B" stroke="${ink}" stroke-width="2.8" stroke-linejoin="round"/>
+          <path d="M25 30 L24.5 18 L34 25 Z" fill="#F472B6" opacity="0.72"/>
+          <path d="M74 36 L75 12 L56 24 Z" fill="#1F1D2B" stroke="${ink}" stroke-width="2.8" stroke-linejoin="round"/>
+          <path d="M71 30 L71.5 18 L62 25 Z" fill="#F472B6" opacity="0.72"/>
+          <!-- Sleek round KuroCat head -->
+          <ellipse cx="48" cy="43" rx="26.5" ry="22.5" fill="#232130" stroke="${ink}" stroke-width="2.8"/>
           ${eyes}
-          <!-- Cat nose & w-mouth -->
-          <polygon points="42,41 46,41 44,43.5" fill="#FB7185"/>
-          <path d="M40 45 Q42 47.5 44 45 Q46 47.5 48 45" fill="none" stroke="#1E293B" stroke-width="1.7" stroke-linecap="round"/>
-          <!-- Whiskers -->
-          <path d="M18 39 L26 40 M18 43 L26 43 M70 39 L62 40 M70 43 L62 43" stroke="#475569" stroke-width="1.3" stroke-linecap="round"/>
+          <!-- Pink cat nose & cute w mouth -->
+          <polygon points="45.5,49 50.5,49 48,52" fill="#FB7185"/>
+          <path d="M43 54 Q45.5 57 48 54 Q50.5 57 53 54" fill="none" stroke="#F8FAFC" stroke-width="2" stroke-linecap="round"/>
+          <!-- Crisp whiskers -->
+          <path d="M16 46 L25 47 M17 51 L25 51 M80 46 L71 47 M79 51 L71 51" stroke="#64748B" stroke-width="1.8" stroke-linecap="round"/>
         </g>`;
     }
 
     if (species === "fox") {
       return `
-        <g class="crew-head">
-          <!-- Tall fox ears -->
-          <polygon points="21,29 21,7 37,20" fill="#F97316" stroke="#0F172A" stroke-width="1.8" stroke-linejoin="round"/>
-          <polygon points="23,14 21.5,8 28,13" fill="#1E293B"/>
-          <polygon points="67,29 67,7 51,20" fill="#F97316" stroke="#0F172A" stroke-width="1.8" stroke-linejoin="round"/>
-          <polygon points="65,14 66.5,8 60,13" fill="#1E293B"/>
-          <!-- Face -->
-          <ellipse cx="44" cy="36" rx="23" ry="19" fill="#FB923C" stroke="#0F172A" stroke-width="1.8"/>
-          <!-- White fox cheeks -->
-          <path d="M22 39 Q32 34 44 43 Q56 34 66 39 Q62 54 44 55 Q26 54 22 39 Z" fill="#FFFBEB"/>
+        <g class="pet-head">
+          <path d="M21 36 L19 9 L40 23 Z" fill="#F97316" stroke="${ink}" stroke-width="2.8" stroke-linejoin="round"/>
+          <path d="M20 17 L19.5 10 L27 14.5 Z" fill="#1F1D2B"/>
+          <path d="M75 36 L77 9 L56 23 Z" fill="#F97316" stroke="${ink}" stroke-width="2.8" stroke-linejoin="round"/>
+          <path d="M76 17 L76.5 10 L69 14.5 Z" fill="#1F1D2B"/>
+          <ellipse cx="48" cy="43" rx="26.5" ry="22" fill="#FB923C" stroke="${ink}" stroke-width="2.8"/>
+          <path d="M23 47 Q35 41 48 51 Q61 41 73 47 Q69 64 48 65 Q27 64 23 47 Z" fill="#FFFDF5"/>
           ${eyes}
-          <!-- Clever round glasses -->
-          <circle cx="35" cy="37" r="6.5" fill="none" stroke="#0F172A" stroke-width="1.8"/>
-          <circle cx="53" cy="37" r="6.5" fill="none" stroke="#0F172A" stroke-width="1.8"/>
-          <line x1="41.5" y1="37" x2="46.5" y2="37" stroke="#0F172A" stroke-width="1.8"/>
-          <!-- Nose & grin -->
-          <ellipse cx="44" cy="43" rx="3" ry="2.2" fill="#0F172A"/>
-          <path d="M40 47 Q44 50 48 47" fill="none" stroke="#1E293B" stroke-width="1.7" stroke-linecap="round"/>
+          <!-- Sleek designer glasses -->
+          <circle cx="37" cy="44" r="7.5" fill="none" stroke="${ink}" stroke-width="2.3"/>
+          <circle cx="59" cy="44" r="7.5" fill="none" stroke="${ink}" stroke-width="2.3"/>
+          <line x1="44.5" y1="44" x2="51.5" y2="44" stroke="${ink}" stroke-width="2.3"/>
+          <ellipse cx="48" cy="51" rx="3.5" ry="2.4" fill="${ink}"/>
+          <path d="M44 55.5 Q48.5 58.5 53 54.5" fill="none" stroke="${ink}" stroke-width="2.1" stroke-linecap="round"/>
         </g>`;
     }
 
     if (species === "penguin") {
       return `
-        <g class="crew-head">
-          <!-- Round navy head -->
-          <ellipse cx="44" cy="36" rx="22.5" ry="20" fill="#1E3A5F" stroke="#0F172A" stroke-width="1.8"/>
-          <!-- Cute crest tuft -->
-          <path d="M42 16 Q44 10 47 16" fill="none" stroke="#38BDF8" stroke-width="2.4" stroke-linecap="round"/>
-          <!-- White face heart mask -->
-          <path d="M26 37 C26 26 36 24 44 30 C52 24 62 26 62 37 C62 49 54 54 44 54 C34 54 26 49 26 37 Z" fill="#F8FAFC"/>
-          <ellipse cx="29" cy="42" rx="4" ry="2.5" fill="#FDA4AF" opacity="0.75"/>
-          <ellipse cx="59" cy="42" rx="4" ry="2.5" fill="#FDA4AF" opacity="0.75"/>
+        <g class="pet-head">
+          <!-- Cute ahoge crest -->
+          <path d="M46 21 Q48 11 54 18" fill="none" stroke="#1E3A5F" stroke-width="3.2" stroke-linecap="round"/>
+          <ellipse cx="48" cy="43" rx="25.5" ry="22.5" fill="#1E3A5F" stroke="${ink}" stroke-width="2.8"/>
+          <path d="M27 45 C27 32 38 29 48 36 C58 29 69 32 69 45 C69 59 59 64 48 64 C37 64 27 59 27 45 Z" fill="#FFFDF7"/>
+          <ellipse cx="30" cy="50" rx="4.5" ry="2.6" fill="#FDA4AF" opacity="0.75"/>
+          <ellipse cx="66" cy="50" rx="4.5" ry="2.6" fill="#FDA4AF" opacity="0.75"/>
           ${eyes}
-          <!-- Golden beak -->
-          <polygon points="40,42 48,42 44,47.5" fill="#F59E0B" stroke="#0F172A" stroke-width="1.3" stroke-linejoin="round"/>
+          <polygon points="43,49 53,49 48,55.5" fill="#F59E0B" stroke="${ink}" stroke-width="2" stroke-linejoin="round"/>
         </g>`;
     }
 
-    if (species === "owl") {
+    if (species === "calico") {
       return `
-        <g class="crew-head">
-          <!-- Ear tufts -->
-          <polygon points="22,24 19,11 33,19" fill="#6D28D9" stroke="#0F172A" stroke-width="1.7" stroke-linejoin="round"/>
-          <polygon points="66,24 69,11 55,19" fill="#6D28D9" stroke="#0F172A" stroke-width="1.7" stroke-linejoin="round"/>
-          <ellipse cx="44" cy="36" rx="23" ry="19.5" fill="#8B5CF6" stroke="#0F172A" stroke-width="1.8"/>
-          <!-- Owl eye discs -->
-          <circle cx="35" cy="37" r="9" fill="#F5F3FF" stroke="#4C1D95" stroke-width="1.4"/>
-          <circle cx="53" cy="37" r="9" fill="#F5F3FF" stroke="#4C1D95" stroke-width="1.4"/>
+        <g class="pet-head">
+          <path d="M22 36 L22 12 L40 24 Z" fill="#FB923C" stroke="${ink}" stroke-width="2.8" stroke-linejoin="round"/>
+          <path d="M74 36 L74 12 L56 24 Z" fill="#232130" stroke="${ink}" stroke-width="2.8" stroke-linejoin="round"/>
+          <ellipse cx="48" cy="43" rx="26.5" ry="22" fill="#FFFDF7" stroke="${ink}" stroke-width="2.8"/>
+          <!-- Calico ear patches -->
+          <path d="M24 35 C27 24 37 22 43 26 C38 33 31 38 24 38 Z" fill="#FB923C"/>
+          <path d="M72 36 C69 24 59 22 54 27 C58 34 65 38 72 38 Z" fill="#232130"/>
+          <ellipse cx="30" cy="50" rx="4.5" ry="2.6" fill="#FDA4AF" opacity="0.7"/>
+          <ellipse cx="66" cy="50" rx="4.5" ry="2.6" fill="#FDA4AF" opacity="0.7"/>
           ${eyes}
-          <polygon points="41.5,41 46.5,41 44,46.5" fill="#FBBF24" stroke="#0F172A" stroke-width="1.2"/>
+          <polygon points="45.5,49 50.5,49 48,52" fill="#FB7185"/>
+          <path d="M43 54 Q45.5 57 48 54 Q50.5 57 53 54" fill="none" stroke="${ink}" stroke-width="2" stroke-linecap="round"/>
         </g>`;
     }
 
     if (species === "corgi") {
       return `
-        <g class="crew-head">
-          <!-- Big joyful corgi ears -->
-          <ellipse cx="23" cy="18" rx="7" ry="12" transform="rotate(-18 23 18)" fill="#F59E0B" stroke="#0F172A" stroke-width="1.8"/>
-          <ellipse cx="24" cy="19" rx="3.8" ry="7.5" transform="rotate(-18 24 19)" fill="#FDE68A"/>
-          <ellipse cx="65" cy="18" rx="7" ry="12" transform="rotate(18 65 18)" fill="#F59E0B" stroke="#0F172A" stroke-width="1.8"/>
-          <ellipse cx="64" cy="19" rx="3.8" ry="7.5" transform="rotate(18 64 19)" fill="#FDE68A"/>
-          <ellipse cx="44" cy="37" rx="22.5" ry="18.5" fill="#F59E0B" stroke="#0F172A" stroke-width="1.8"/>
-          <!-- White blaze & muzzle -->
-          <path d="M40 19 L48 19 L47 34 C57 35 62 41 60 48 C56 54 32 54 28 48 C26 41 31 35 41 34 Z" fill="#FFFBEB"/>
-          <ellipse cx="29" cy="43" rx="4" ry="2.4" fill="#FDA4AF" opacity="0.65"/>
-          <ellipse cx="59" cy="43" rx="4" ry="2.4" fill="#FDA4AF" opacity="0.65"/>
+        <g class="pet-head">
+          <ellipse cx="23" cy="21" rx="8.5" ry="14" transform="rotate(-18 23 21)" fill="#F59E0B" stroke="${ink}" stroke-width="2.8"/>
+          <ellipse cx="24" cy="22" rx="4.5" ry="8.5" transform="rotate(-18 24 22)" fill="#FEF3C7"/>
+          <ellipse cx="73" cy="21" rx="8.5" ry="14" transform="rotate(18 73 21)" fill="#F59E0B" stroke="${ink}" stroke-width="2.8"/>
+          <ellipse cx="72" cy="22" rx="4.5" ry="8.5" transform="rotate(18 72 22)" fill="#FEF3C7"/>
+          <ellipse cx="48" cy="44" rx="26" ry="21.5" fill="#F59E0B" stroke="${ink}" stroke-width="2.8"/>
+          <path d="M43 23 L53 23 L52 40 C64 41 69 48 67 56 C62 63 34 63 29 56 C27 48 32 41 44 40 Z" fill="#FFFDF5"/>
           ${eyes}
-          <ellipse cx="44" cy="42" rx="3.2" ry="2.4" fill="#0F172A"/>
-          <path d="M39 46 Q44 51 49 46" fill="none" stroke="#1E293B" stroke-width="1.7" stroke-linecap="round"/>
-          <path d="M42.5 48 Q44 52 45.5 48" fill="#FB7185"/>
+          <ellipse cx="48" cy="49.5" rx="3.8" ry="2.6" fill="${ink}"/>
+          <path d="M42.5 54 Q48 59.5 53.5 54" fill="none" stroke="${ink}" stroke-width="2.1" stroke-linecap="round"/>
+          <path d="M46 56.5 Q48 61.5 50 56.5" fill="#FB7185"/>
         </g>`;
     }
 
-    // Default: Shiba Inu (阿柴)
+    // Shiba Inu (阿柴) — plump round cheeks, cream dot brows, big warm smile
     return `
-      <g class="crew-head">
-        <!-- Shiba pointy ears -->
-        <polygon points="22,28 24,10 38,20" fill="#EAB308" stroke="#0F172A" stroke-width="1.8" stroke-linejoin="round"/>
-        <polygon points="26,24 27,14.5 34.5,20" fill="#FEF3C7"/>
-        <polygon points="66,28 64,10 50,20" fill="#EAB308" stroke="#0F172A" stroke-width="1.8" stroke-linejoin="round"/>
-        <polygon points="62,24 61,14.5 53.5,20" fill="#FEF3C7"/>
-        <!-- Round fluffy Shiba face -->
-        <ellipse cx="44" cy="37" rx="23.5" ry="19" fill="#F59E0B" stroke="#0F172A" stroke-width="1.8"/>
-        <!-- Cream Shiba cheek & muzzle mask -->
-        <path d="M22 40 C26 32 37 33 44 37 C51 33 62 32 66 40 C64 52 55 55 44 55 C33 55 24 52 22 40 Z" fill="#FEF9C3"/>
-        <!-- Iconic Shiba cream dot eyebrows -->
-        <ellipse cx="35" cy="30.5" rx="3.2" ry="1.8" fill="#FEF9C3"/>
-        <ellipse cx="53" cy="30.5" rx="3.2" ry="1.8" fill="#FEF9C3"/>
-        <!-- Blush -->
-        <ellipse cx="29" cy="43" rx="4.2" ry="2.5" fill="#FDA4AF" opacity="0.65"/>
-        <ellipse cx="59" cy="43" rx="4.2" ry="2.5" fill="#FDA4AF" opacity="0.65"/>
+      <g class="pet-head">
+        <path d="M22 36 L23 12 L40 23 Z" fill="#EAB308" stroke="${ink}" stroke-width="2.8" stroke-linejoin="round"/>
+        <path d="M26 30 L26.5 18.5 L35 24 Z" fill="#FEF3C7"/>
+        <path d="M74 36 L73 12 L56 23 Z" fill="#EAB308" stroke="${ink}" stroke-width="2.8" stroke-linejoin="round"/>
+        <path d="M70 30 L69.5 18.5 L61 24 Z" fill="#FEF3C7"/>
+        <ellipse cx="48" cy="44" rx="27" ry="22" fill="#F59E0B" stroke="${ink}" stroke-width="2.8"/>
+        <path d="M23 48 C28 38 40 39 48 44 C56 39 68 38 73 48 C70 61 60 65 48 65 C36 65 26 61 23 48 Z" fill="#FFFBEB"/>
+        <ellipse cx="37" cy="36" rx="3.8" ry="2.1" fill="#FFFBEB"/>
+        <ellipse cx="59" cy="36" rx="3.8" ry="2.1" fill="#FFFBEB"/>
+        <ellipse cx="30" cy="51" rx="4.5" ry="2.6" fill="#FDA4AF" opacity="0.7"/>
+        <ellipse cx="66" cy="51" rx="4.5" ry="2.6" fill="#FDA4AF" opacity="0.7"/>
         ${eyes}
-        <!-- Button nose & happy Shiba smile -->
-        <ellipse cx="44" cy="42.2" rx="3.2" ry="2.3" fill="#0F172A"/>
-        <path d="M39.5 46.2 Q44 50 48.5 46.2" fill="none" stroke="#1E293B" stroke-width="1.8" stroke-linecap="round"/>
+        <ellipse cx="48" cy="50" rx="3.8" ry="2.6" fill="${ink}"/>
+        <path d="M43 54.5 Q48 59 53 54.5" fill="none" stroke="${ink}" stroke-width="2.2" stroke-linecap="round"/>
       </g>`;
   }
 
-  function renderEffectsSvg(status) {
+  function renderEffects(status) {
     if (status === "running") {
       return `
-        <g class="crew-fx-run">
-          <circle cx="14" cy="24" r="2.8" fill="#F59E0B"/>
-          <circle cx="75" cy="22" r="2.4" fill="#38BDF8"/>
-          <path d="M72 34 L77 32 L74 37" stroke="#FBBF24" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+        <g class="pet-fx-run">
+          <path d="M12 24 L16 20 M10 31 L15 30" stroke="#F59E0B" stroke-width="2.4" stroke-linecap="round"/>
+          <path d="M84 24 L80 20 M86 31 L81 30" stroke="#38BDF8" stroke-width="2.4" stroke-linecap="round"/>
         </g>`;
     }
     if (status === "done") {
       return `
-        <g class="crew-fx-done">
-          <polygon points="15,15 16.5,19 20.5,20.5 16.5,22 15,26 13.5,22 9.5,20.5 13.5,19" fill="#34D399"/>
-          <polygon points="74,12 75.2,15.2 78.4,16.4 75.2,17.6 74,20.8 72.8,17.6 69.6,16.4 72.8,15.2" fill="#FDE047"/>
+        <g class="pet-fx-done">
+          <polygon points="15,12 17,17 22,19 17,21 15,26 13,21 8,19 13,17" fill="#10B981"/>
+          <polygon points="82,10 83.5,14 87.5,15.5 83.5,17 82,21 80.5,17 76.5,15.5 80.5,14" fill="#FBBF24"/>
         </g>`;
     }
     if (status === "closed") {
       return `
-        <g class="crew-fx-zzz" fill="#94A3B8" font-family="Segoe UI, sans-serif" font-weight="700">
-          <text x="64" y="20" font-size="10">z</text>
-          <text x="71" y="13" font-size="13">Z</text>
+        <g class="pet-fx-zzz" fill="#94A3B8" font-family="Segoe UI, sans-serif" font-weight="800">
+          <text x="72" y="21" font-size="11">z</text>
+          <text x="80" y="13" font-size="14">Z</text>
         </g>`;
     }
     return "";
   }
 
   function renderAvatarSvg(species, style, status, size) {
-    const meta = SPECIES_LIST.find((s) => s.id === species) || SPECIES_LIST[0];
-    const w = size || 64;
-    const h = Math.round(w * 1.05);
-    const stateClass = `crew-state-${status || "idle"}`;
+    const sp = normalizeSpecies(species) || "kuro";
+    const meta = SPECIES_LIST.find((s) => s.id === sp) || SPECIES_LIST[0];
+    const pawColors = {
+      kuro: "#232130",
+      shiba: "#FFFBEB",
+      fox: "#232130",
+      penguin: "#1E3A5F",
+      calico: "#FFFDF7",
+      corgi: "#FFFDF5"
+    };
+    const w = size || 68;
+    const h = Math.round(w * 0.92);
     return `
-      <svg class="crew-svg ${stateClass}" width="${w}" height="${h}" viewBox="0 0 88 92" xmlns="http://www.w3.org/2000/svg">
-        ${renderOutfitSvg(style, meta.accent, status)}
-        ${renderHeadSvg(species, status)}
-        ${renderEffectsSvg(status)}
+      <svg class="pet-svg pet-state-${status || "idle"}" width="${w}" height="${h}" viewBox="0 0 96 88" xmlns="http://www.w3.org/2000/svg">
+        ${renderHead(sp, status)}
+        ${renderTorsoAndDesk(sp, style, status, meta.tee, pawColors[sp] || "#FFFBEB")}
+        ${renderEffects(status)}
       </svg>`;
   }
 

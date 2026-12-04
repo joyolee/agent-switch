@@ -9,551 +9,288 @@
       width: 100%;
       height: 100%;
       overflow: hidden;
-      background: #080E1C;
-      color: #F1F5F9;
+      background: transparent !important;
       font-family: "Segoe UI", "Microsoft YaHei UI", system-ui, sans-serif;
     }
-    .app {
+
+    .root {
+      width: 100%;
       height: 100%;
       display: flex;
       flex-direction: column;
-      padding: 14px 16px 12px;
-      background: radial-gradient(circle at 18% 0%, rgba(56,189,248,0.12), transparent 45%),
-                  radial-gradient(circle at 86% 4%, rgba(167,139,250,0.11), transparent 40%),
-                  #090F1E;
-      border: 1px solid rgba(56, 189, 248, 0.32);
-      border-radius: 16px;
-    }
-
-    /* Header */
-    .header {
-      display: flex;
       align-items: center;
-      gap: 8px;
-      margin-bottom: 10px;
-      user-select: none;
-    }
-    .brand {
-      font-size: 15px;
-      font-weight: 800;
-      letter-spacing: 0.2px;
-      background: linear-gradient(90deg, #38BDF8, #A78BFA);
-      -webkit-background-clip: text;
-      -webkit-text-fill-color: transparent;
-      cursor: move;
-    }
-    .pill {
-      font-size: 11px;
-      padding: 3px 9px;
-      border-radius: 999px;
-      background: #131C31;
-      border: 1px solid #263554;
-      color: #94A3B8;
-      white-space: nowrap;
-    }
-    .pill.ok { color: #34D399; border-color: rgba(16,185,129,0.45); }
-    .pill.warn { color: #FBBF24; border-color: rgba(245,158,11,0.45); }
-    .pill.cyan { color: #7DD3FC; border-color: rgba(56,189,248,0.45); }
-    .spacer { flex: 1; height: 22px; cursor: move; }
-
-    .seg {
-      display: inline-flex;
-      background: #111A2E;
-      border: 1px solid #263554;
-      border-radius: 999px;
-      padding: 2px;
-      gap: 2px;
-    }
-    .seg button {
-      border: none;
+      padding: 10px;
       background: transparent;
-      color: #94A3B8;
-      padding: 3px 9px;
-      border-radius: 999px;
-      font-size: 11px;
-      font-weight: 600;
-      cursor: pointer;
-    }
-    .seg button.active {
-      background: #2563EB;
-      color: #F8FAFC;
     }
 
-    .hdr-btn {
-      background: #131C31;
-      color: #CBD5E1;
-      border: 1px solid #263554;
-      border-radius: 8px;
-      padding: 4px 9px;
-      font-size: 11px;
-      font-weight: 600;
-      cursor: pointer;
+    /* Ultra-light floating Spotlight capsule (Standing-desk simplicity) */
+    .capsule {
+      width: 520px;
+      background: rgba(255, 253, 247, 0.97);
+      color: #16141C;
+      border: 2.5px solid #16141C;
+      border-radius: 22px;
+      box-shadow: 0 12px 32px rgba(22, 20, 28, 0.24), 0 4px 0 #16141C;
+      padding: 10px 14px 12px;
+      transition: all 0.2s ease;
     }
-    .hdr-btn:hover { background: #1E293B; border-color: #38BDF8; color: #FFF; }
-    .hdr-btn.purple { color: #C4B5FD; border-color: rgba(167,139,250,0.45); }
-    .hdr-btn.danger:hover { background: #EF4444; border-color: #EF4444; color: #FFF; }
 
-    /* Command bar */
-    .cmd-bar {
+    .input-row {
       display: flex;
       align-items: center;
       gap: 8px;
-      background: #111A2E;
-      border: 1px solid #2D3E63;
-      border-radius: 12px;
-      padding: 7px 10px;
-      margin-bottom: 8px;
     }
-    .cmd-bar:focus-within { border-color: #38BDF8; box-shadow: 0 0 0 2px rgba(56,189,248,0.18); }
-    .cmd-bar input {
+    .input-row input {
       flex: 1;
-      background: transparent;
       border: none;
       outline: none;
-      color: #F8FAFC;
+      background: transparent;
+      color: #16141C;
+      font-size: 14px;
+      font-weight: 600;
+      padding: 4px 2px;
+    }
+    .input-row input::placeholder { color: #94A3B8; font-weight: 500; }
+
+    .icon-btn {
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      border: 1.8px solid #16141C;
+      background: #FFF;
+      color: #16141C;
       font-size: 13px;
-    }
-    .cmd-bar input::placeholder { color: #64748B; }
-    .go-btn {
-      background: linear-gradient(90deg, #38BDF8, #6366F1);
-      color: #FFF;
-      border: none;
-      border-radius: 8px;
-      padding: 5px 13px;
-      font-size: 12px;
-      font-weight: 700;
       cursor: pointer;
-    }
-    .go-btn:hover { filter: brightness(1.1); }
-
-    .status-strip {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      font-size: 11px;
-      color: #94A3B8;
-      margin-bottom: 8px;
-      padding: 0 2px;
-    }
-    .feedback { color: #7DD3FC; font-weight: 600; }
-
-    /* Crew Desk Grid */
-    .crew-grid {
-      flex: 1;
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 9px;
-      overflow-y: auto;
-      padding-right: 4px;
-      align-content: start;
-    }
-    .crew-grid::-webkit-scrollbar { width: 6px; }
-    .crew-grid::-webkit-scrollbar-thumb { background: #263554; border-radius: 999px; }
-
-    .card {
-      position: relative;
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      padding: 10px 12px;
-      border-radius: 14px;
-      background: rgba(17, 26, 46, 0.88);
-      border: 1px solid rgba(38, 53, 84, 0.9);
-      cursor: pointer;
-      transition: transform 0.16s cubic-bezier(0.34, 1.56, 0.64, 1), border-color 0.16s, background 0.16s;
-    }
-    .card:hover {
-      transform: translateY(-2px);
-      background: rgba(25, 38, 66, 0.96);
-      border-color: #38BDF8;
-    }
-    .card.running { border-color: rgba(245, 158, 11, 0.8); }
-    .card.done { border-color: rgba(16, 185, 129, 0.85); }
-    .card.closed { opacity: 0.72; border-style: dashed; }
-
-    .idx-badge {
-      position: absolute;
-      top: 7px;
-      left: 7px;
-      width: 18px;
-      height: 18px;
-      border-radius: 6px;
-      background: #1E293B;
-      color: #38BDF8;
-      font-family: Consolas, monospace;
-      font-size: 10px;
-      font-weight: 700;
       display: flex;
       align-items: center;
       justify-content: center;
+      flex-shrink: 0;
+      transition: transform 0.14s, background 0.14s;
     }
-    .avatar-box { flex-shrink: 0; padding-left: 8px; }
-    .card-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
-    .card-top { display: flex; align-items: center; gap: 6px; }
-    .nick { font-size: 13px; font-weight: 800; color: #F8FAFC; }
-    .prov-tag {
-      font-size: 9px;
-      font-weight: 700;
-      text-transform: uppercase;
-      color: #94A3B8;
-      background: #1E293B;
-      padding: 1px 6px;
-      border-radius: 4px;
-    }
-    .state-tag {
-      margin-left: auto;
-      font-size: 9px;
-      font-weight: 700;
-      padding: 2px 6px;
-      border-radius: 999px;
-    }
-    .state-tag.running { background: rgba(245,158,11,0.18); color: #FBBF24; }
-    .state-tag.done { background: rgba(16,185,129,0.2); color: #34D399; }
-    .state-tag.idle { background: rgba(56,189,248,0.14); color: #7DD3FC; }
-    .state-tag.closed { background: rgba(100,116,139,0.2); color: #94A3B8; }
+    .icon-btn:hover { transform: scale(1.08); background: #FEF3C7; }
+    .icon-btn.active { background: #16141C; color: #FFFDF7; }
 
-    .bubble {
-      display: inline-block;
-      font-size: 11px;
-      color: #CBD5E1;
-      background: rgba(30, 41, 59, 0.75);
-      border-radius: 8px;
-      padding: 2px 7px;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      max-width: 100%;
+    .divider {
+      height: 1.5px;
+      background: rgba(22, 20, 28, 0.1);
+      margin: 8px 0;
     }
-    .sub-title {
-      font-size: 10px;
-      color: #64748B;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-    .card-actions {
-      display: flex;
-      gap: 5px;
-      margin-top: 2px;
-    }
-    .mini-act {
-      background: #182238;
-      color: #94A3B8;
-      border: 1px solid #263554;
-      border-radius: 6px;
-      padding: 2px 7px;
-      font-size: 10px;
-      cursor: pointer;
-    }
-    .mini-act:hover { background: #263554; color: #F8FAFC; border-color: #38BDF8; }
 
-    /* Dress-Up & Nickname Drawer */
-    .drawer-backdrop {
-      display: none;
-      position: fixed;
-      inset: 0;
-      background: rgba(2, 6, 23, 0.72);
-      align-items: center;
-      justify-content: center;
-      z-index: 50;
-    }
-    .drawer-backdrop.open { display: flex; }
-    .drawer {
-      width: 560px;
-      max-height: 92%;
-      overflow-y: auto;
-      background: #0F172A;
-      border: 1px solid #38BDF8;
-      border-radius: 16px;
-      padding: 16px 18px;
-      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65);
-    }
-    .drawer h2 { font-size: 14px; color: #7DD3FC; margin-bottom: 4px; }
-    .drawer p { font-size: 11px; color: #94A3B8; margin-bottom: 12px; }
-    .preview-row {
+    /* Single compact horizontal strip of cute pets (1-6 direct jump) */
+    .pet-strip {
       display: flex;
-      align-items: center;
-      gap: 14px;
-      background: #131C31;
-      border: 1px solid #263554;
-      border-radius: 12px;
-      padding: 10px 14px;
-      margin-bottom: 12px;
-    }
-    .field-label { font-size: 11px; font-weight: 700; color: #CBD5E1; margin-bottom: 5px; display: block; }
-    .drawer select, .drawer input[type="text"] {
-      width: 100%;
-      background: #182238;
-      border: 1px solid #334155;
-      border-radius: 8px;
-      color: #F8FAFC;
-      padding: 7px 10px;
-      font-size: 12px;
-      margin-bottom: 10px;
-      outline: none;
-    }
-    .drawer input[type="text"]:focus, .drawer select:focus { border-color: #38BDF8; }
-    .species-grid {
-      display: grid;
-      grid-template-columns: repeat(6, 1fr);
+      align-items: flex-end;
+      justify-content: space-around;
       gap: 6px;
-      margin-bottom: 12px;
+      padding-top: 2px;
     }
-    .sp-opt {
+    .mini-pet {
+      position: relative;
       display: flex;
       flex-direction: column;
       align-items: center;
-      gap: 2px;
-      padding: 6px 4px;
+      width: 76px;
+      padding: 4px 2px 3px;
+      border-radius: 14px;
+      cursor: pointer;
+      transition: transform 0.16s cubic-bezier(0.34, 1.56, 0.64, 1), background 0.15s;
+    }
+    .mini-pet:hover { background: #FEF3C7; transform: translateY(-3px); }
+    .mini-pet .num {
+      position: absolute;
+      top: 2px;
+      left: 4px;
+      font-size: 9px;
+      font-weight: 800;
+      color: #94A3B8;
+      font-family: Consolas, monospace;
+    }
+    .mini-pet .nm {
+      font-size: 11px;
+      font-weight: 800;
+      color: #16141C;
+      max-width: 72px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      margin-top: -2px;
+    }
+    .mini-pet .st {
+      font-size: 9px;
+      font-weight: 700;
+      color: #64748B;
+    }
+    .mini-pet.running .st { color: #D97706; }
+    .mini-pet.done .st { color: #059669; }
+
+    .hint {
+      margin-top: 6px;
+      display: flex;
+      justify-content: space-between;
+      font-size: 10px;
+      color: #94A3B8;
+      user-select: none;
+    }
+    .hint .fb { color: #059669; font-weight: 700; }
+
+    /* Compact Dress-Up & Nickname Drawer (hidden until ✎ clicked) */
+    .dress-panel {
+      display: none;
+      margin-top: 8px;
+      padding-top: 10px;
+      border-top: 1.5px dashed rgba(22, 20, 28, 0.18);
+    }
+    .dress-panel.open { display: block; }
+
+    .dress-top {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 10px;
+    }
+    .dress-fields { flex: 1; display: flex; flex-direction: column; gap: 6px; }
+    .dress-fields select, .dress-fields input {
+      width: 100%;
+      border: 1.8px solid #16141C;
       border-radius: 10px;
-      background: #131C31;
-      border: 1px solid #263554;
+      padding: 5px 9px;
+      font-size: 12px;
+      font-weight: 600;
+      background: #FFF;
+      color: #16141C;
+      outline: none;
+    }
+    .species-row {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 5px;
+      margin-bottom: 8px;
+    }
+    .sp-chip {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 4px 2px;
+      border-radius: 10px;
+      border: 1.6px solid transparent;
       cursor: pointer;
       font-size: 10px;
-      color: #CBD5E1;
+      font-weight: 700;
+      color: #475569;
     }
-    .sp-opt.selected { border-color: #38BDF8; background: rgba(56,189,248,0.16); color: #FFF; }
-    .vibe-grid {
-      display: grid;
-      grid-template-columns: repeat(2, 1fr);
+    .sp-chip:hover { background: #F1F5F9; }
+    .sp-chip.sel { border-color: #16141C; background: #FEF3C7; color: #16141C; }
+
+    .vibe-row {
+      display: flex;
       gap: 8px;
-      margin-bottom: 14px;
+      margin-bottom: 10px;
     }
-    .vibe-opt {
-      padding: 9px 10px;
+    .vibe-pill {
+      flex: 1;
+      padding: 6px 10px;
       border-radius: 10px;
-      background: #131C31;
-      border: 1px solid #263554;
+      border: 1.8px solid #CBD5E1;
+      background: #FFF;
+      font-size: 11px;
+      font-weight: 700;
+      color: #475569;
       cursor: pointer;
-      text-align: left;
+      text-align: center;
     }
-    .vibe-opt.selected { border-color: #10B981; background: rgba(16,185,129,0.15); }
-    .vibe-opt .vt { font-size: 12px; font-weight: 700; color: #F8FAFC; }
-    .vibe-opt .vs { font-size: 10px; color: #94A3B8; margin-top: 2px; }
-    .drawer-btns { display: flex; justify-content: flex-end; gap: 8px; }
-    .save-btn {
-      background: #10B981;
-      color: #052E16;
-      border: none;
-      border-radius: 8px;
-      padding: 7px 14px;
-      font-size: 12px;
+    .vibe-pill.sel { border-color: #16141C; background: #D1FAE5; color: #065F46; }
+
+    .save-row { display: flex; justify-content: flex-end; gap: 6px; }
+    .btn-ghost {
+      border: 1.8px solid #CBD5E1;
+      background: #FFF;
+      color: #475569;
+      border-radius: 10px;
+      padding: 5px 12px;
+      font-size: 11px;
       font-weight: 700;
       cursor: pointer;
     }
-
-    .footer {
-      margin-top: 8px;
-      font-size: 10px;
-      color: #64748B;
-      text-align: center;
-      user-select: none;
+    .btn-ink {
+      border: 1.8px solid #16141C;
+      background: #16141C;
+      color: #FFFDF7;
+      border-radius: 10px;
+      padding: 5px 14px;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
     }
+    .btn-ink:hover { background: #2E2A3B; }
 
-    /* Character SVG micro-animations */
-    .crew-svg { display: block; overflow: visible; }
-    .crew-state-idle .crew-head { animation: breathe 3.2s ease-in-out infinite; transform-origin: 44px 44px; }
-    .crew-state-idle .crew-eyes { animation: blink 4.8s infinite; transform-origin: 44px 37px; }
-    .crew-state-running .crew-head { animation: workBob 0.45s ease-in-out infinite; transform-origin: 44px 44px; }
-    .crew-state-running .crew-paw-l { animation: typeL 0.24s infinite alternate; }
-    .crew-state-running .crew-paw-r { animation: typeR 0.24s infinite alternate; }
-    .crew-state-running .crew-fx-run { animation: sparkle 0.8s ease-in-out infinite; }
-    .crew-state-done { animation: doneHop 1.1s cubic-bezier(0.34, 1.56, 0.64, 1) infinite; transform-origin: 44px 86px; }
-    .crew-state-done .crew-fx-done { animation: sparkle 0.9s ease-in-out infinite; }
-    .crew-state-closed .crew-fx-zzz { animation: floatZzz 2.2s ease-in-out infinite; }
-
-    @keyframes breathe { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-1.5px); } }
-    @keyframes blink { 0%,92%,100% { transform: scaleY(1); } 96% { transform: scaleY(0.1); } }
-    @keyframes workBob { 0%,100% { transform: translateY(0) rotate(-1deg); } 50% { transform: translateY(-2.5px) rotate(1.5deg); } }
-    @keyframes typeL { from { transform: translateY(0); } to { transform: translateY(-3px); } }
-    @keyframes typeR { from { transform: translateY(-3px); } to { transform: translateY(0); } }
-    @keyframes doneHop { 0%,100% { transform: translateY(0); } 40% { transform: translateY(-5px) scale(1.03); } }
-    @keyframes sparkle { 0%,100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.45; transform: scale(1.12); } }
-    @keyframes floatZzz { 0%,100% { transform: translateY(0); opacity: 0.9; } 50% { transform: translateY(-4px); opacity: 0.4; } }
+    .pet-svg { display: block; overflow: visible; }
+    .pet-state-idle .pet-eyes { animation: blink 5s infinite; transform-origin: 48px 44px; }
+    .pet-state-running .pet-paw-l { animation: pawTapL 0.22s infinite alternate; }
+    .pet-state-running .pet-paw-r { animation: pawTapR 0.22s infinite alternate; }
+    @keyframes blink { 0%,93%,100% { transform: scaleY(1); } 96.5% { transform: scaleY(0.08); } }
+    @keyframes pawTapL { from { transform: translateY(0); } to { transform: translateY(-5px); } }
+    @keyframes pawTapR { from { transform: translateY(-5px); } to { transform: translateY(0); } }
   </style>
 </head>
 <body>
-  <div class="app">
-    <div class="header">
-      <span class="brand pywebview-drag-region">⚡ AgentSwitch Crew</span>
-      <span id="bridgeBadge" class="pill warn">● Bridge</span>
-      <span id="asrBadge" class="pill cyan">🎙 Voice</span>
-      <div class="spacer pywebview-drag-region"></div>
-      <div class="seg" title="全局一键切换穿搭风格">
-        <button id="vibeWork" class="active">👔 员工风</button>
-        <button id="vibeBuddy">👕 朋友风</button>
-      </div>
-      <button id="customizeBtn" class="hdr-btn purple">🏷 昵称 & 换装</button>
-      <button id="peekBtn" class="hdr-btn">👀 Peek</button>
-      <button id="hideBtn" class="hdr-btn">Hide</button>
-      <button id="quitBtn" class="hdr-btn danger">Quit</button>
-    </div>
-
-    <div class="cmd-bar">
-      <input id="cmdInput" type="text" placeholder="喊昵称或输入中/英/德指令（如：打开阿柴、阿劳你可以走了、看看状态）…" />
-      <button id="goBtn" class="go-btn">Go ↵</button>
-    </div>
-
-    <div class="status-strip">
-      <span id="countsLabel">Loading crew…</span>
-      <span id="feedbackLabel" class="feedback">Hold Alt+Space 调度 · Alt+D 开启当前 App 原生语音</span>
-    </div>
-
-    <div id="crewGrid" class="crew-grid"></div>
-
-    <div class="footer">
-      Hold Alt+Space: 语音调度 · Alt+D: 开启 App 原生语音 · Ctrl+Shift+Space: 开关面板 · 1-9: 直达 · Esc: 隐藏
-    </div>
-  </div>
-
-  <!-- Dress-Up & Nickname Modal -->
-  <div id="drawerBackdrop" class="drawer-backdrop">
-    <div class="drawer">
-      <h2>🏷 角色换装 & 自定义昵称（自动同步 Hotword Biasing）</h2>
-      <p>为每个 AI 小伙伴选定形象、穿西装还是穿 T 恤，并设定多个昵称（逗号分隔），保存即写入 config.toml 且实时更新热词！</p>
-
-      <label class="field-label">选择小伙伴（Provider / App）</label>
-      <select id="provSelect"></select>
-
-      <div class="preview-row">
-        <div id="previewAvatar"></div>
-        <div style="flex:1">
-          <div id="previewTitle" style="font-size:14px;font-weight:800;color:#F8FAFC"></div>
-          <div id="previewSpeech" style="font-size:11px;color:#94A3B8;margin-top:4px"></div>
-        </div>
+  <div class="root">
+    <div class="capsule">
+      <div class="input-row">
+        <input id="cmdInput" type="text" placeholder="喊昵称或输入指令（阿柴 / 阿劳你可以走了 / 看看状态）…" />
+        <button id="vibeToggle" class="icon-btn" title="切换 员工西装 / 朋友T恤">👔</button>
+        <button id="dressToggle" class="icon-btn" title="改昵称 & 换形象">✎</button>
+        <button id="closeBtn" class="icon-btn" title="隐藏 (Esc)">×</button>
       </div>
 
-      <label class="field-label">自定义昵称（逗号分隔，自动注入 Whisper 热词偏置）</label>
-      <input id="nickInput" type="text" placeholder="例如：阿柴, 小记" />
+      <div class="divider"></div>
+      <div id="petStrip" class="pet-strip"></div>
 
-      <label class="field-label">选择动物形象</label>
-      <div id="speciesGrid" class="species-grid"></div>
-
-      <label class="field-label">选择穿搭气质</label>
-      <div class="vibe-grid">
-        <div id="optWork" class="vibe-opt">
-          <div class="vt">👔 员工风（西装领带 + 工牌）</div>
-          <div class="vs">“老板，方案写好啦！请审阅” — 带团队派活的爽感</div>
-        </div>
-        <div id="optBuddy" class="vibe-opt">
-          <div class="vt">👕 朋友风（T恤 + 冰美式）</div>
-          <div class="vs">“搞定咯！快来看看~” — 老朋友并肩聊天的轻松陪伴</div>
-        </div>
+      <div class="hint">
+        <span id="fb" class="fb">Alt+Space 喊人 · Alt+D App 原生语音</span>
+        <span>1-6 直达 · 右键换装 · Esc 收起</span>
       </div>
 
-      <div class="drawer-btns">
-        <button id="cancelDrawer" class="hdr-btn">Cancel</button>
-        <button id="saveDrawer" class="save-btn">保存并同步 Hotwords</button>
+      <div id="dressPanel" class="dress-panel">
+        <div class="dress-top">
+          <div id="previewBox"></div>
+          <div class="dress-fields">
+            <select id="provSelect"></select>
+            <input id="nickInput" type="text" placeholder="昵称（逗号分隔，自动热词偏置）" />
+          </div>
+        </div>
+        <div id="speciesRow" class="species-row"></div>
+        <div class="vibe-row">
+          <button id="vWork" class="vibe-pill">👔 员工风 · 西装领带</button>
+          <button id="vBuddy" class="vibe-pill">👕 朋友风 · T恤咖啡</button>
+        </div>
+        <div class="save-row">
+          <button id="cancelDress" class="btn-ghost">取消</button>
+          <button id="saveDress" class="btn-ink">保存 & 更新热词</button>
+        </div>
       </div>
     </div>
   </div>
 
   <script src="/ui/crew.js"></script>
   <script>
-    const bridgeBadge = document.getElementById("bridgeBadge");
-    const asrBadge = document.getElementById("asrBadge");
-    const vibeWork = document.getElementById("vibeWork");
-    const vibeBuddy = document.getElementById("vibeBuddy");
     const cmdInput = document.getElementById("cmdInput");
-    const goBtn = document.getElementById("goBtn");
-    const countsLabel = document.getElementById("countsLabel");
-    const feedbackLabel = document.getElementById("feedbackLabel");
-    const crewGrid = document.getElementById("crewGrid");
-    const drawerBackdrop = document.getElementById("drawerBackdrop");
+    const vibeToggle = document.getElementById("vibeToggle");
+    const dressToggle = document.getElementById("dressToggle");
+    const closeBtn = document.getElementById("closeBtn");
+    const petStrip = document.getElementById("petStrip");
+    const fb = document.getElementById("fb");
+    const dressPanel = document.getElementById("dressPanel");
+    const previewBox = document.getElementById("previewBox");
     const provSelect = document.getElementById("provSelect");
     const nickInput = document.getElementById("nickInput");
-    const speciesGrid = document.getElementById("speciesGrid");
-    const previewAvatar = document.getElementById("previewAvatar");
-    const previewTitle = document.getElementById("previewTitle");
-    const previewSpeech = document.getElementById("previewSpeech");
-    const optWork = document.getElementById("optWork");
-    const optBuddy = document.getElementById("optBuddy");
+    const speciesRow = document.getElementById("speciesRow");
+    const vWork = document.getElementById("vWork");
+    const vBuddy = document.getElementById("vBuddy");
 
-    let state = { sessions: [], aliases: {}, personas: {}, crew_style: "work", ws_clients: 0, asr_label: "" };
+    let state = { sessions: [], aliases: {}, personas: {}, crew_style: "work" };
     let displayed = [];
-    let editSpecies = "shiba";
+    let editSpecies = "kuro";
     let editStyle = "work";
-
-    function setFeedback(msg) {
-      feedbackLabel.textContent = msg;
-    }
-
-    async function loadState() {
-      try {
-        const q = cmdInput.value.trim();
-        const url = q ? `/crew/state?q=${encodeURIComponent(q)}` : "/crew/state";
-        const res = await fetch(url);
-        if (!res.ok) return;
-        state = await res.json();
-        renderAll();
-      } catch (_) {}
-    }
-
-    function renderAll() {
-      const wsN = state.ws_clients || 0;
-      bridgeBadge.textContent = `● Bridge (${wsN} ext)`;
-      bridgeBadge.className = "pill " + (wsN > 0 ? "ok" : "warn");
-      if (state.asr_label) asrBadge.textContent = state.asr_label;
-
-      vibeWork.classList.toggle("active", state.crew_style !== "buddy");
-      vibeBuddy.classList.toggle("active", state.crew_style === "buddy");
-
-      const sessions = state.sessions || [];
-      displayed = sessions.slice(0, 9);
-      const st = state.stats || {};
-      countsLabel.textContent = `${st.running || 0} 干活中 · ${st.done || 0} 已完成 · ${(st.total || 0) - (st.closed || 0)} 在线 · ${st.closed || 0} 休眠`;
-
-      crewGrid.innerHTML = "";
-      if (!displayed.length) {
-        crewGrid.innerHTML = `<div style="grid-column:1/-1;padding:30px;text-align:center;color:#64748B;font-size:13px">暂无追踪会话，直接输入昵称（如“打开阿柴”）或加载 Chrome 扩展即可召唤小伙伴！</div>`;
-        return;
-      }
-
-      displayed.forEach((s, idx) => {
-        const { species, style } = AgentCrew.resolvePersona(s.provider, state.personas, state.crew_style);
-        const nick = AgentCrew.displayNameFor(s.provider, state.aliases);
-        const speech = s.last_prompt ? `“${s.last_prompt.slice(0, 36)}”` : AgentCrew.speechFor(s.status, style);
-        const statusLabel = { running: "● 干活中", done: "✓ 已完成", idle: "○ 待命中", closed: "Zzz 休眠" }[s.status] || "○ 待命中";
-
-        const card = document.createElement("div");
-        card.className = `card ${s.status || "idle"}`;
-        card.innerHTML = `
-          <span class="idx-badge">${idx + 1}</span>
-          <div class="avatar-box">${AgentCrew.renderAvatarSvg(species, style, s.status, 58)}</div>
-          <div class="card-body">
-            <div class="card-top">
-              <span class="nick">${escapeHtml(nick)}</span>
-              <span class="prov-tag">${escapeHtml(s.provider)}</span>
-              <span class="state-tag ${s.status || "idle"}">${statusLabel}</span>
-            </div>
-            <div class="bubble">${escapeHtml(speech)}</div>
-            <div class="sub-title">${escapeHtml(s.title || s.url || "")}</div>
-            <div class="card-actions">
-              <button class="mini-act act-jump">切过去</button>
-              <button class="mini-act act-min">退下</button>
-              <button class="mini-act act-dress">🎨 换装/改名</button>
-            </div>
-          </div>
-        `;
-
-        card.addEventListener("click", (e) => {
-          if (e.target.closest(".mini-act")) return;
-          jumpToSession(s);
-        });
-        card.querySelector(".act-jump").addEventListener("click", (e) => { e.stopPropagation(); jumpToSession(s); });
-        card.querySelector(".act-min").addEventListener("click", async (e) => {
-          e.stopPropagation();
-          const res = await postJson("/switch", { query: `${nick} 最小化` });
-          setFeedback(res.message || "已最小化");
-          loadState();
-        });
-        card.querySelector(".act-dress").addEventListener("click", (e) => {
-          e.stopPropagation();
-          openDrawer(s.provider);
-        });
-        crewGrid.appendChild(card);
-      });
-    }
 
     async function postJson(url, body) {
       const res = await fetch(url, {
@@ -564,149 +301,184 @@
       return await res.json();
     }
 
-    async function jumpToSession(s) {
-      const payload = s.id ? { session_id: s.id } : { query: `打开 ${s.provider}` };
-      const res = await postJson("/switch", payload);
-      setFeedback(res.message || "Switched!");
-      if (res.ok && window.pywebview && window.pywebview.api) {
-        window.pywebview.api.hide_hud();
-      }
+    function hideSelf() {
+      dressPanel.classList.remove("open");
+      dressToggle.classList.remove("active");
+      if (window.pywebview && window.pywebview.api) window.pywebview.api.hide_hud();
     }
 
-    async function submitCommand() {
+    async function loadState() {
+      try {
+        const q = cmdInput.value.trim();
+        const res = await fetch(q ? `/crew/state?q=${encodeURIComponent(q)}` : "/crew/state");
+        if (!res.ok) return;
+        state = await res.json();
+        renderStrip();
+      } catch (_) {}
+    }
+
+    function renderStrip() {
+      vibeToggle.textContent = state.crew_style === "buddy" ? "👕" : "👔";
+      const sessions = state.sessions || [];
+      const aliases = state.aliases || {};
+      const personas = state.personas || {};
+
+      // Deduplicate by provider for a clean, calm row of up to 6 companions
+      const byProv = new Map();
+      for (const s of sessions) {
+        if (!byProv.has(s.provider)) byProv.set(s.provider, s);
+      }
+      for (const prov of Object.keys(aliases)) {
+        if (!byProv.has(prov)) {
+          byProv.set(prov, { id: null, provider: prov, title: prov, status: "closed", kind: "desktop" });
+        }
+      }
+      displayed = Array.from(byProv.values()).slice(0, 6);
+
+      petStrip.innerHTML = "";
+      displayed.forEach((s, idx) => {
+        const { species, style } = AgentCrew.resolvePersona(s.provider, personas, state.crew_style);
+        const nick = AgentCrew.displayNameFor(s.provider, aliases);
+        const speech = AgentCrew.speechFor(s.status, style);
+
+        const el = document.createElement("div");
+        el.className = `mini-pet ${s.status || "idle"}`;
+        el.title = `${nick} (${s.provider}) · 左键切换 · 右键改名换装`;
+        el.innerHTML = `
+          <span class="num">${idx + 1}</span>
+          ${AgentCrew.renderAvatarSvg(species, style, s.status, 56)}
+          <span class="nm">${nick}</span>
+          <span class="st">${speech}</span>
+        `;
+        el.addEventListener("click", () => jumpTo(s, nick));
+        el.addEventListener("contextmenu", (e) => {
+          e.preventDefault();
+          openDress(s.provider);
+        });
+        petStrip.appendChild(el);
+      });
+    }
+
+    async function jumpTo(s, nick) {
+      const payload = s.id ? { session_id: s.id } : { query: `打开 ${nick || s.provider}` };
+      const res = await postJson("/switch", payload);
+      if (res.ok) hideSelf();
+      else fb.textContent = res.message || "切换失败";
+    }
+
+    async function submitCmd() {
       const q = cmdInput.value.trim();
       if (!q) {
-        if (displayed.length) await jumpToSession(displayed[0]);
+        if (displayed.length) await jumpTo(displayed[0]);
         return;
       }
       cmdInput.value = "";
       const res = await postJson("/switch", { query: q });
-      setFeedback(res.message || "");
-      if (res.ok && res.action !== "peek" && window.pywebview && window.pywebview.api) {
-        window.pywebview.api.hide_hud();
-      } else {
-        loadState();
-      }
+      fb.textContent = res.message || "";
+      if (res.ok && res.action !== "peek") hideSelf();
+      else loadState();
     }
 
-    // ---- Dress-Up & Nickname Drawer ----
-    function openDrawer(targetProvider) {
-      const provSet = new Set(["chatgpt", "claude", "cursor", "antigravity", "chrome", "gemini", "deepseek", "kimi", "doubao", "yuanbao", "powershell", "terminal", "obsidian"]);
-      for (const s of (state.sessions || [])) provSet.add(s.provider);
-      for (const k of Object.keys(state.aliases || {})) provSet.add(k);
-      if (targetProvider) provSet.add(targetProvider);
+    function openDress(targetProv) {
+      const provs = new Set(["claude", "chatgpt", "cursor", "antigravity", "chrome", "gemini", "deepseek", "kimi", "doubao", "yuanbao", "powershell", "terminal"]);
+      for (const s of (state.sessions || [])) provs.add(s.provider);
+      for (const k of Object.keys(state.aliases || {})) provs.add(k);
+      if (targetProv) provs.add(targetProv);
 
       provSelect.innerHTML = "";
-      for (const p of Array.from(provSet)) {
-        const opt = document.createElement("option");
-        opt.value = p;
-        opt.textContent = p.toUpperCase();
-        provSelect.appendChild(opt);
+      for (const p of provs) {
+        const o = document.createElement("option");
+        o.value = p;
+        o.textContent = p.toUpperCase();
+        provSelect.appendChild(o);
       }
-      provSelect.value = targetProvider || "chatgpt";
-      syncDrawerFromProvider();
-      drawerBackdrop.classList.add("open");
+      provSelect.value = targetProv || (displayed[0] && displayed[0].provider) || "claude";
+      syncDress();
+      dressPanel.classList.add("open");
+      dressToggle.classList.add("active");
       nickInput.focus();
     }
 
-    function syncDrawerFromProvider() {
-      const prov = provSelect.value;
-      const list = (state.aliases && state.aliases[prov]) || [];
-      nickInput.value = list.join(", ");
-      const p = AgentCrew.resolvePersona(prov, state.personas, state.crew_style);
-      editSpecies = p.species;
-      editStyle = p.style;
-      renderDrawerPreview();
+    function syncDress() {
+      const p = provSelect.value;
+      nickInput.value = ((state.aliases && state.aliases[p]) || []).join(", ");
+      const resolved = AgentCrew.resolvePersona(p, state.personas, state.crew_style);
+      editSpecies = resolved.species;
+      editStyle = resolved.style;
+      renderDressPreview();
     }
 
-    function renderDrawerPreview() {
-      const prov = provSelect.value;
-      const rawNick = nickInput.value.split(/[,，]/)[0].trim() || prov.toUpperCase();
-      previewAvatar.innerHTML = AgentCrew.renderAvatarSvg(editSpecies, editStyle, "done", 76);
-      previewTitle.textContent = `${rawNick} (${prov.toUpperCase()})`;
-      previewSpeech.textContent = `${editStyle === "buddy" ? "👕 朋友风" : "👔 员工风"} · “${AgentCrew.speechFor("done", editStyle)}”`;
-
-      speciesGrid.innerHTML = "";
+    function renderDressPreview() {
+      previewBox.innerHTML = AgentCrew.renderAvatarSvg(editSpecies, editStyle, "done", 72);
+      speciesRow.innerHTML = "";
       for (const sp of AgentCrew.SPECIES_LIST) {
-        const el = document.createElement("div");
-        el.className = "sp-opt" + (sp.id === editSpecies ? " selected" : "");
-        el.innerHTML = `${AgentCrew.renderAvatarSvg(sp.id, editStyle, "idle", 40)}<span>${sp.label}</span>`;
-        el.addEventListener("click", () => { editSpecies = sp.id; renderDrawerPreview(); });
-        speciesGrid.appendChild(el);
+        const chip = document.createElement("div");
+        chip.className = "sp-chip" + (sp.id === editSpecies ? " sel" : "");
+        chip.innerHTML = `${AgentCrew.renderAvatarSvg(sp.id, editStyle, "idle", 38)}<span>${sp.label}</span>`;
+        chip.addEventListener("click", () => { editSpecies = sp.id; renderDressPreview(); });
+        speciesRow.appendChild(chip);
       }
-      optWork.classList.toggle("selected", editStyle === "work");
-      optBuddy.classList.toggle("selected", editStyle === "buddy");
+      vWork.classList.toggle("sel", editStyle === "work");
+      vBuddy.classList.toggle("sel", editStyle === "buddy");
     }
 
-    provSelect.addEventListener("change", syncDrawerFromProvider);
-    nickInput.addEventListener("input", renderDrawerPreview);
-    optWork.addEventListener("click", () => { editStyle = "work"; renderDrawerPreview(); });
-    optBuddy.addEventListener("click", () => { editStyle = "buddy"; renderDrawerPreview(); });
-    document.getElementById("cancelDrawer").addEventListener("click", () => drawerBackdrop.classList.remove("open"));
-    document.getElementById("saveDrawer").addEventListener("click", async () => {
-      const prov = provSelect.value;
+    provSelect.addEventListener("change", syncDress);
+    vWork.addEventListener("click", () => { editStyle = "work"; renderDressPreview(); });
+    vBuddy.addEventListener("click", () => { editStyle = "buddy"; renderDressPreview(); });
+
+    dressToggle.addEventListener("click", () => {
+      if (dressPanel.classList.contains("open")) {
+        dressPanel.classList.remove("open");
+        dressToggle.classList.remove("active");
+      } else {
+        openDress();
+      }
+    });
+    document.getElementById("cancelDress").addEventListener("click", () => {
+      dressPanel.classList.remove("open");
+      dressToggle.classList.remove("active");
+    });
+    document.getElementById("saveDress").addEventListener("click", async () => {
+      const p = provSelect.value;
       const newAliases = Object.assign({}, state.aliases || {});
       const items = nickInput.value.replace(/，/g, ",").split(",").map((x) => x.trim()).filter(Boolean);
-      if (items.length) newAliases[prov] = items;
-      else delete newAliases[prov];
+      if (items.length) newAliases[p] = items;
+      else delete newAliases[p];
 
       const newPersonas = Object.assign({}, state.personas || {});
-      newPersonas[prov] = `${editSpecies}:${editStyle}`;
+      newPersonas[p] = `${editSpecies}:${editStyle}`;
 
-      const res = await postJson("/crew/config", { aliases: newAliases, personas: newPersonas });
-      drawerBackdrop.classList.remove("open");
-      setFeedback(`✅ 已保存 ${prov.toUpperCase()} 昵称与换装（${(res.hotwords || []).length} 热词生效）`);
+      await postJson("/crew/config", { aliases: newAliases, personas: newPersonas });
+      dressPanel.classList.remove("open");
+      dressToggle.classList.remove("active");
+      fb.textContent = `✅ 已保存并同步热词`;
       await loadState();
     });
 
-    // Global buttons & keyboard shortcuts
-    goBtn.addEventListener("click", submitCommand);
+    vibeToggle.addEventListener("click", async () => {
+      const next = state.crew_style === "buddy" ? "work" : "buddy";
+      await postJson("/crew/config", { crew_style: next, apply_style_to_all: true });
+      fb.textContent = next === "buddy" ? "👕 全员朋友风~" : "👔 全员员工风！";
+      await loadState();
+    });
+
+    closeBtn.addEventListener("click", hideSelf);
     cmdInput.addEventListener("input", loadState);
     cmdInput.addEventListener("keydown", (e) => {
-      if (e.key === "Enter") { e.preventDefault(); submitCommand(); }
-      else if (e.key === "Escape") { hideOverlay(); }
+      if (e.key === "Enter") { e.preventDefault(); submitCmd(); }
+      else if (e.key === "Escape") { hideSelf(); }
     });
     document.addEventListener("keydown", (e) => {
-      if (drawerBackdrop.classList.contains("open")) {
-        if (e.key === "Escape") drawerBackdrop.classList.remove("open");
-        return;
-      }
-      if (e.key === "Escape") { hideOverlay(); return; }
-      if (!cmdInput.value.trim() && e.key >= "1" && e.key <= "9") {
+      if (e.key === "Escape") { hideSelf(); return; }
+      if (!dressPanel.classList.contains("open") && !cmdInput.value.trim() && e.key >= "1" && e.key <= "6") {
         const idx = parseInt(e.key, 10) - 1;
-        if (displayed[idx]) { e.preventDefault(); jumpToSession(displayed[idx]); }
+        if (displayed[idx]) { e.preventDefault(); jumpTo(displayed[idx]); }
       }
     });
-
-    async function setGlobalStyle(style) {
-      await postJson("/crew/config", { crew_style: style, apply_style_to_all: true });
-      setFeedback(style === "buddy" ? "👕 全员已换上朋友 T 恤风~" : "👔 全员已换上职场西装风！");
-      loadState();
-    }
-
-    function hideOverlay() {
-      if (window.pywebview && window.pywebview.api) window.pywebview.api.hide_hud();
-    }
-
-    vibeWork.addEventListener("click", () => setGlobalStyle("work"));
-    vibeBuddy.addEventListener("click", () => setGlobalStyle("buddy"));
-    document.getElementById("customizeBtn").addEventListener("click", () => openDrawer(displayed[0]?.provider || "chatgpt"));
-    document.getElementById("peekBtn").addEventListener("click", async () => {
-      const res = await postJson("/switch", { query: "看看状态" });
-      setFeedback("👀 " + (res.message || ""));
-    });
-    document.getElementById("hideBtn").addEventListener("click", hideOverlay);
-    document.getElementById("quitBtn").addEventListener("click", () => {
-      if (window.pywebview && window.pywebview.api) window.pywebview.api.quit_app();
-    });
-
-    function escapeHtml(s) {
-      return String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-    }
 
     window.__refreshAgentSwitch = loadState;
     window.__focusInput = () => { cmdInput.focus(); cmdInput.select(); };
-    window.__setFeedback = setFeedback;
+    window.__setFeedback = (msg) => { fb.textContent = msg; };
 
     loadState();
     setInterval(loadState, 2200);
