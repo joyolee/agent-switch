@@ -452,7 +452,7 @@ def extract_provider_matches(
                     if prev is None or strength > prev[1]:
                         best_by_provider[prov] = (alias, strength + 0.05)
 
-    # 2. Built-in multilingual aliases (exact + phonetic)
+    # 2. Fast exact pass over built-in multilingual aliases (<0.2ms)
     for provider, aliases in PROVIDER_ALIASES.items():
         for alias in aliases:
             if alias in _SHORT_ASCII_ALIAS_SET:
@@ -466,7 +466,13 @@ def extract_provider_matches(
                 if prev is None or 1.0 > prev[1]:
                     best_by_provider[provider] = (alias, 1.0)
                 break
-            else:
+
+    # 3. Built-in phonetic/fuzzy fallback ONLY if no provider matched exactly yet
+    if not best_by_provider:
+        for provider, aliases in PROVIDER_ALIASES.items():
+            for alias in aliases:
+                if alias in _SHORT_ASCII_ALIAS_SET:
+                    continue
                 ok, strength, _kind = alias_matches_query(query, alias, is_custom=False)
                 if ok:
                     prev = best_by_provider.get(provider)

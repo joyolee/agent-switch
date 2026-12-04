@@ -5,6 +5,7 @@ import base64
 import hashlib
 import json
 import logging
+from pathlib import Path
 import struct
 import time
 from typing import Any, Awaitable, Callable, Dict, List, Optional, Tuple
@@ -145,6 +146,8 @@ class BridgeServer:
         on_native_voice_request: Optional[Callable[[], Awaitable[Dict[str, Any]]]] = None,
         on_voice_inspect_request: Optional[Callable[[], Dict[str, Any]]] = None,
         on_aliases_update: Optional[Callable[[Dict[str, List[str]]], Dict[str, Any]]] = None,
+        on_crew_state_request: Optional[Callable[[str], Dict[str, Any]]] = None,
+        on_crew_config_update: Optional[Callable[[Dict[str, Any]], Dict[str, Any]]] = None,
         on_ws_clients_change: Optional[Callable[[int], None]] = None,
         on_shutdown_request: Optional[Callable[[], None]] = None,
     ) -> None:
@@ -160,8 +163,11 @@ class BridgeServer:
         self.on_native_voice_request = on_native_voice_request
         self.on_voice_inspect_request = on_voice_inspect_request
         self.on_aliases_update = on_aliases_update
+        self.on_crew_state_request = on_crew_state_request
+        self.on_crew_config_update = on_crew_config_update
         self.on_ws_clients_change = on_ws_clients_change
         self.on_shutdown_request = on_shutdown_request
+        self._web_ui_dir = Path(__file__).resolve().parent.parent / "ui" / "web"
 
         self._server: Optional[asyncio.AbstractServer] = None
         self._clients: Dict[str, _WSClient] = {}
@@ -355,6 +361,27 @@ class BridgeServer:
         writer.write("\r\n".join(headers).encode("ascii") + body)
         await writer.drain()
 
+    async def _write_http_bytes(
+        self,
+        writer: asyncio.StreamWriter,
+        status_code: int,
+        body: bytes,
+        content_type: str,
+    ) -> None:
+        reason = "OK" if status_code == 200 else "Not Found"
+        headers = [
+            f"HTTP/1.1 {status_code} {reason}",
+            f"Content-Type: {content_type}",
+            f"Content-Length: {len(body)}",
+            "Cache-Control: no-store",
+            "Access-Control-Allow-Origin: *",
+            "Connection: close",
+            "",
+            "",
+        ]
+        writer.write("\r\n".join(headers).encode("ascii") + body)
+        await writer.drain()
+
     async def _handle_http(
         self,
         method: str,
@@ -365,6 +392,50 @@ class BridgeServer:
     ) -> None:
         if method == "OPTIONS":
             await self._write_http_json(writer, 204, {})
+            return
+
+        if path in ("/ui/dock", "/ui/hud", "/ui/crew.js") and method == "GET":
+            file_map = {
+                "/ui/dock": ("dock.html", "text/html; charset=utf-8"),
+                "/ui/hud": ("hud.html", "text/html; charset=utf-8"),
+                "/ui/crew.js": ("crew.js", "application/javascript; charset=utf-8"),
+            }
+            fname, ctype = file_map[path]
+            fpath = self._web_ui_dir / fname
+            if fpath.is_file():
+                await self._write_http_bytes(writer, 200, fpath.read_bytes(), ctype)
+            else:
+                await self._write_http_json(writer, 404, {"error": f"UI asset missing: {fname}"})
+            return
+
+        if path == "/crew/state" and method == "GET":
+            q = query_params.get("q", [""])[0].strip()
+            if self.on_crew_state_request is not None:
+                payload = self.on_crew_state_request(q)
+            else:
+                sessions = self.store.list_sessions(limit=50, include_closed=True)
+                payload = {
+                    "sessions": [s.to_dict() for s in sessions],
+                    "stats": self.store.stats(),
+                    "aliases": dict(self.router.heuristic.custom_aliases),
+                    "personas": {},
+                    "crew_style": "work",
+                    "ws_clients": len(self._clients),
+                    "asr_label": "",
+                }
+            await self._write_http_json(writer, 200, payload)
+            return
+
+        if path == "/crew/config" and method == "POST":
+            data = self._parse_json_body(body_bytes)
+            if data is None:
+                await self._write_http_json(writer, 400, {"error": "Invalid JSON body"})
+                return
+            if self.on_crew_config_update is not None:
+                info = self.on_crew_config_update(data)
+            else:
+                info = {"ok": True}
+            await self._write_http_json(writer, 200, {"ok": True, **info})
             return
 
         if path == "/health" and method == "GET":

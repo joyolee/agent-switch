@@ -155,6 +155,9 @@ class ASRConfig:
 @dataclass
 class UIConfig:
     enabled: bool = True
+    backend: str = "auto"  # "auto" | "webview" | "tkinter"
+    show_dock: bool = True
+    crew_style: str = "work"  # "work" | "buddy"
     start_visible: bool = True
     opacity: float = 0.96
     toast_duration_ms: int = 5500
@@ -189,6 +192,7 @@ class AppConfig:
     hotkeys: HotkeysConfig = field(default_factory=HotkeysConfig)
     voice: VoiceTriggerConfig = field(default_factory=VoiceTriggerConfig)
     aliases: Dict[str, list] = field(default_factory=dict)
+    personas: Dict[str, str] = field(default_factory=dict)
     apps: Dict[str, str] = field(default_factory=dict)
     voice_triggers: Dict[str, str] = field(default_factory=dict)
     config_path: str = "config.toml"
@@ -236,20 +240,15 @@ def render_aliases_toml_section(aliases: Dict[str, Any]) -> str:
     return "\n".join(lines) + "\n"
 
 
-def save_aliases_to_config(
-    aliases: Dict[str, Any],
+def _replace_toml_section(
+    section_name: str,
+    section_text: str,
     path: Optional[str] = None,
 ) -> Path:
-    """Persist `[aliases]` to config.toml while preserving all other sections and comments."""
     target = Path(path or os.environ.get("AGENTSWITCH_CONFIG") or "config.toml")
-    section_text = render_aliases_toml_section(aliases)
-
     if not target.exists():
         example = target.parent / "config.example.toml"
-        if example.is_file():
-            existing = example.read_text(encoding="utf-8")
-        else:
-            existing = ""
+        existing = example.read_text(encoding="utf-8") if example.is_file() else ""
     else:
         existing = target.read_text(encoding="utf-8")
 
@@ -258,13 +257,13 @@ def save_aliases_to_config(
         target.write_text(section_text, encoding="utf-8")
         return target
 
-    # Surgically replace existing [aliases] section up to the next [section] header (or EOF)
+    header = f"[{section_name}]"
     lines = existing.splitlines(keepends=True)
     start_idx: Optional[int] = None
     end_idx: Optional[int] = None
     for i, line in enumerate(lines):
         stripped = _strip_toml_comment(line).strip()
-        if stripped == "[aliases]":
+        if stripped == header:
             start_idx = i
             continue
         if start_idx is not None and stripped.startswith("[") and stripped.endswith("]"):
@@ -287,6 +286,37 @@ def save_aliases_to_config(
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(new_content, encoding="utf-8")
     return target
+
+
+def save_aliases_to_config(
+    aliases: Dict[str, Any],
+    path: Optional[str] = None,
+) -> Path:
+    """Persist `[aliases]` to config.toml while preserving all other sections and comments."""
+    return _replace_toml_section("aliases", render_aliases_toml_section(aliases), path=path)
+
+
+def render_personas_toml_section(personas: Dict[str, Any]) -> str:
+    """Render a clean `[personas]` TOML section (`provider = "species:style"`)."""
+    lines = [
+        "[personas]",
+        '# Character species & outfit style per provider: "<species>:<style>"',
+        '# Species: shiba | cat | fox | penguin | owl | corgi   Style: work (suit) | buddy (t-shirt)',
+    ]
+    for provider in sorted(personas.keys()):
+        key = str(provider).strip().lower()
+        val = str(personas[provider]).strip().lower()
+        if key and val:
+            lines.append(f"{key} = {_format_toml_string(val)}")
+    return "\n".join(lines) + "\n"
+
+
+def save_personas_to_config(
+    personas: Dict[str, Any],
+    path: Optional[str] = None,
+) -> Path:
+    """Persist `[personas]` to config.toml while preserving all other sections and comments."""
+    return _replace_toml_section("personas", render_personas_toml_section(personas), path=path)
 
 
 def load_config(path: Optional[str] = None) -> AppConfig:
@@ -325,6 +355,12 @@ def load_config(path: Optional[str] = None) -> AppConfig:
                 _apply_section(obj, raw[name])
         if isinstance(raw.get("aliases"), dict):
             cfg.aliases = _normalize_aliases(raw["aliases"])
+        if isinstance(raw.get("personas"), dict):
+            cfg.personas = {
+                str(k).strip().lower(): str(v).strip().lower()
+                for k, v in raw["personas"].items()
+                if str(k).strip() and str(v).strip()
+            }
         if isinstance(raw.get("apps"), dict):
             cfg.apps = {
                 str(k).strip().lower(): str(v).strip()

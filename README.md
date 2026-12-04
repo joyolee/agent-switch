@@ -26,8 +26,10 @@ agent_switch/
 │   │   ├── audio.py          # 16kHz PCM 麦克风采集 (sounddevice)
 │   │   └── engines.py        # 可插拔 ASR：onnx-asr (Parakeet TDT 0.6B v3) / faster-whisper / OpenAI / 文字降级
 │   ├── ui/
-│   │   ├── overlay.py        # 无边框置顶 Tkinter Mission Control 浮窗 + 顶部 Pill 提示胶囊
-│   │   └── hotkeys.py        # pynput 全局快捷键（按住 Alt+Space 语音切换，Ctrl+Shift+Space 开关浮窗）
+│   │   ├── crew_ui.py        # 双形态 Edge WebView2 宿主（底部常驻 AI 小伙伴工位条 + 完整 Studio 换装面板）
+│   │   ├── web/              # 免构建 SVG 卡通角色库（6 种动物 × 👔 员工西装风 / 👕 朋友T恤风 + 微动画）
+│   │   ├── overlay.py        # 零依赖 Tkinter 备选浮窗（未装 pywebview 或加 --tk 时自动降级）
+│   │   └── hotkeys.py        # pynput 全局快捷键（Alt+Space 语音调度，Alt+D 开启 App 原生语音，Ctrl+Shift+Space 开关面板）
 │   └── app.py                # 主应用编排
 ├── extension/                # 免编译 Chrome/Edge Manifest V3 扩展（alarms 保活 + DOM 状态监听 + Popup）
 ├── scripts/

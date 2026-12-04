@@ -15,6 +15,7 @@ dependencies = []
 [project.optional-dependencies]
 ui = [
     "pynput>=1.7.6",
+    "pywebview>=5.0.0",
 ]
 audio = [
     "sounddevice>=0.4.6",
@@ -32,6 +33,7 @@ asr-whisper = [
 ]
 all-windows = [
     "pynput>=1.7.6",
+    "pywebview>=5.0.0",
     "sounddevice>=0.4.6",
     "numpy>=1.21.0",
     "uiautomation>=2.0.20",
@@ -45,3 +47,6 @@ agentswitch = "agent_switch.app:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+agent_switch = ["ui/web/*.html", "ui/web/*.js"]

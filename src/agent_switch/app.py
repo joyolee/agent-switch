@@ -7,13 +7,18 @@ import signal
 import sys
 import threading
 import time
-from typing import List, Optional
+from typing import Any, List, Optional
 import webbrowser
 
 from . import __version__
 from .asr import AudioRecorder, create_asr_engine
 from .bridge import BridgeServer
-from .config import AppConfig, load_config, save_aliases_to_config
+from .config import (
+    AppConfig,
+    load_config,
+    save_aliases_to_config,
+    save_personas_to_config,
+)
 from .models import (
     INTENT_PEEK,
     STATUS_DONE,
@@ -30,7 +35,7 @@ from .platform import (
 from .platform.windows import PROVIDER_HOME_URLS
 from .router import HybridRouter, build_hotword_list
 from .store import SessionStore
-from .ui import GlobalHotkeyManager, MissionControlUI
+from .ui import CrewWebViewUI, GlobalHotkeyManager, MissionControlUI, is_webview_available
 from .ui.overlay import ACCENT_AMBER, ACCENT_CYAN, ACCENT_GREEN, ACCENT_RED
 
 logger = logging.getLogger(__name__)
@@ -74,6 +79,8 @@ class AgentSwitchApp:
             on_native_voice_request=self._execute_native_voice_trigger,
             on_voice_inspect_request=self._inspect_foreground_voice_buttons,
             on_aliases_update=lambda a: self.update_aliases(a, persist=True),
+            on_crew_state_request=self._get_crew_state,
+            on_crew_config_update=self.update_crew_config,
             on_ws_clients_change=self._on_ws_clients_change,
             on_shutdown_request=self._on_remote_shutdown,
         )
@@ -86,7 +93,7 @@ class AgentSwitchApp:
         self.asr = create_asr_engine(config.asr, custom_aliases=config.aliases)
         self.voice_ready = self.recorder.available and self.asr.available
 
-        self.ui: Optional[MissionControlUI] = None
+        self.ui: Optional[Any] = None
         self.hotkeys: Optional[GlobalHotkeyManager] = None
 
         self._loop: Optional[asyncio.AbstractEventLoop] = None
@@ -240,6 +247,61 @@ class AgentSwitchApp:
     def _on_ws_clients_change(self, count: int) -> None:
         if self.ui is not None:
             self.ui.post_ws_clients(count)
+
+    def _get_crew_state(self, query: str = "") -> dict:
+        sessions = self._get_sessions_for_ui(query)
+        return {
+            "sessions": [s.to_dict() for s in sessions[:30]],
+            "stats": self.store.stats(),
+            "aliases": dict(self.config.aliases),
+            "personas": dict(self.config.personas),
+            "crew_style": self.config.ui.crew_style,
+            "ws_clients": self.bridge.ws_client_count,
+            "asr_label": self._asr_badge_label(),
+        }
+
+    def update_crew_config(self, payload: dict) -> dict:
+        """Atomically update nicknames, character species/outfit personas, and global vibe."""
+        result: dict = {}
+
+        if isinstance(payload.get("aliases"), dict):
+            alias_info = self.update_aliases(payload["aliases"], persist=True)
+            result["aliases"] = alias_info["aliases"]
+            result["hotwords"] = alias_info["hotwords"]
+
+        if isinstance(payload.get("crew_style"), str):
+            style = payload["crew_style"].strip().lower()
+            if style in ("work", "buddy"):
+                self.config.ui.crew_style = style
+                if payload.get("apply_style_to_all"):
+                    updated_personas = {}
+                    for prov, spec in self.config.personas.items():
+                        sp = spec.split(":", 1)[0] if ":" in spec else spec
+                        updated_personas[prov] = f"{sp}:{style}"
+                    self.config.personas = updated_personas
+                    try:
+                        save_personas_to_config(self.config.personas, self.config.config_path)
+                    except Exception as exc:
+                        logger.warning("Failed persisting personas: %s", exc)
+
+        if isinstance(payload.get("personas"), dict):
+            cleaned_p = {
+                str(k).strip().lower(): str(v).strip().lower()
+                for k, v in payload["personas"].items()
+                if str(k).strip() and str(v).strip()
+            }
+            self.config.personas = cleaned_p
+            try:
+                save_personas_to_config(cleaned_p, self.config.config_path)
+            except Exception as exc:
+                logger.warning("Failed persisting personas: %s", exc)
+
+        if self.ui is not None:
+            self.ui.post_refresh()
+
+        result["crew_style"] = self.config.ui.crew_style
+        result["personas"] = dict(self.config.personas)
+        return result
 
     def update_aliases(self, aliases: dict, *, persist: bool = False) -> dict:
         """Update custom nicknames live across router, ASR hotword biasing, and optional config.toml."""
@@ -698,6 +760,23 @@ class AgentSwitchApp:
                 self.stop()
             return
 
+        backend = (self.config.ui.backend or "auto").lower()
+        use_webview = backend == "webview" or (backend == "auto" and is_webview_available())
+
+        if use_webview:
+            try:
+                self.ui = CrewWebViewUI(
+                    bridge_host=self.config.server.host,
+                    bridge_port=self.bridge.bound_port,
+                    on_quit=self.stop,
+                    show_dock=self.config.ui.show_dock,
+                    start_visible=self.config.ui.start_visible,
+                )
+                self.ui.run_mainloop()
+                return
+            except Exception as exc:
+                logger.warning("CrewWebViewUI failed (%s); falling back to Tkinter UI.", exc)
+
         self.ui = MissionControlUI(
             on_query_submit=lambda q: threading.Thread(
                 target=self.run_query_command, args=(q,), daemon=True
@@ -748,8 +827,9 @@ def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
     parser.add_argument("--config", default=None, help="Path to config.toml")
     parser.add_argument("--host", default=None, help="Override bridge host (default 127.0.0.1)")
     parser.add_argument("--port", type=int, default=None, help="Override bridge port (default 18765)")
-    parser.add_argument("--headless", action="store_true", help="Run without Tkinter UI")
-    parser.add_argument("--hidden", action="store_true", help="Start with overlay hidden")
+    parser.add_argument("--headless", action="store_true", help="Run without UI")
+    parser.add_argument("--tk", action="store_true", help="Use classic Tkinter UI instead of WebView2 Crew UI")
+    parser.add_argument("--hidden", action="store_true", help="Start with Studio overlay hidden (Dock stays visible)")
     parser.add_argument("--debug", action="store_true", help="Enable verbose debug logging")
     return parser.parse_args(argv)
 
@@ -768,6 +848,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         cfg.server.port = args.port
     if args.hidden:
         cfg.ui.start_visible = False
+    if args.tk:
+        cfg.ui.backend = "tkinter"
 
     app = AgentSwitchApp(cfg, headless=args.headless)
     app.run()

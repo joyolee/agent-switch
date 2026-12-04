@@ -67,16 +67,16 @@ switch ($Mode) {
         Write-Host "Minimal mode: zero external dependencies installed (text command mode)." -ForegroundColor Yellow
     }
     "standard" {
-        Write-Host "Installing Windows global hotkeys, UIA native voice trigger, and audio capture..." -ForegroundColor Cyan
-        & $VenvPy -m pip install pynput sounddevice numpy uiautomation
+        Write-Host "Installing Windows global hotkeys, Crew WebView UI, UIA native voice trigger, and audio capture..." -ForegroundColor Cyan
+        & $VenvPy -m pip install pynput pywebview sounddevice numpy uiautomation
     }
     "onnx" {
-        Write-Host "Installing Windows hotkeys + UIA + audio + onnx-asr (Parakeet TDT 0.6B v3)..." -ForegroundColor Cyan
-        & $VenvPy -m pip install pynput sounddevice numpy uiautomation "onnx-asr[cpu,hub]"
+        Write-Host "Installing Windows hotkeys + Crew UI + UIA + audio + onnx-asr (Parakeet TDT 0.6B v3)..." -ForegroundColor Cyan
+        & $VenvPy -m pip install pynput pywebview sounddevice numpy uiautomation "onnx-asr[cpu,hub]"
     }
     "whisper" {
-        Write-Host "Installing Windows hotkeys + UIA + audio + faster-whisper..." -ForegroundColor Cyan
-        & $VenvPy -m pip install pynput sounddevice numpy uiautomation "tokenizers<0.21" "av<14" faster-whisper
+        Write-Host "Installing Windows hotkeys + Crew UI + UIA + audio + faster-whisper..." -ForegroundColor Cyan
+        & $VenvPy -m pip install pynput pywebview sounddevice numpy uiautomation "tokenizers<0.21" "av<14" faster-whisper
     }
 }
 

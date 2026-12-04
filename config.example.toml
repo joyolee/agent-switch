@@ -54,7 +54,12 @@ device_index = -1
 
 [ui]
 enabled = true
-# Start with Mission Control overlay hidden (summon via Ctrl+Shift+Space) or visible
+# "auto" (Edge WebView2 animated Crew UI, falls back to Tkinter) | "webview" | "tkinter"
+backend = "auto"
+show_dock = true
+# Default outfit vibe: "work" (suit & tie) | "buddy" (casual t-shirt)
+crew_style = "work"
+# Start with full Mission Control overlay visible or hidden
 start_visible = true
 opacity = 0.96
 toast_duration_ms = 5500
@@ -91,6 +96,14 @@ chatgpt = ["阿柴", "小记"]
 claude = ["阿劳", "小劳"]
 cursor = ["Arthur", "阿瑟"]
 antigravity = ["AT"]
+
+[personas]
+# Character species & outfit style per provider: "<species>:<style>"
+# Species: shiba | cat | fox | penguin | owl | corgi   Style: work (suit) | buddy (t-shirt)
+chatgpt = "shiba:buddy"
+claude = "cat:work"
+cursor = "fox:work"
+antigravity = "penguin:buddy"
 
 [apps]
 # Optional explicit launch commands/paths when an app is minimized to tray or not yet started.
