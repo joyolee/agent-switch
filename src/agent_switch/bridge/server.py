@@ -13,6 +13,7 @@ import uuid
 
 from .. import __version__
 from ..models import (
+    INTENT_MINIMIZE,
     INTENT_PEEK,
     STATUS_CLOSED,
     STATUS_DONE,
@@ -138,6 +139,8 @@ class BridgeServer:
         port: int = 18765,
         on_session_change: Optional[Callable[[Session, Optional[str]], None]] = None,
         on_switch_request: Optional[Callable[[Session], Awaitable[SwitchResult]]] = None,
+        on_minimize_request: Optional[Callable[[Optional[Session], str], Awaitable[SwitchResult]]] = None,
+        on_launch_provider_request: Optional[Callable[[str], Awaitable[SwitchResult]]] = None,
         on_tab_index_request: Optional[Callable[[int], Awaitable[SwitchResult]]] = None,
         on_aliases_update: Optional[Callable[[Dict[str, List[str]]], Dict[str, Any]]] = None,
         on_ws_clients_change: Optional[Callable[[int], None]] = None,
@@ -149,6 +152,8 @@ class BridgeServer:
         self.port = port
         self.on_session_change = on_session_change
         self.on_switch_request = on_switch_request
+        self.on_minimize_request = on_minimize_request
+        self.on_launch_provider_request = on_launch_provider_request
         self.on_tab_index_request = on_tab_index_request
         self.on_aliases_update = on_aliases_update
         self.on_ws_clients_change = on_ws_clients_change
@@ -498,9 +503,32 @@ class BridgeServer:
                     session=decision.target,
                     latency_ms=(time.perf_counter() - t0) * 1000.0,
                 )
+            if decision.intent == INTENT_MINIMIZE:
+                if self.on_minimize_request is not None:
+                    res = await self.on_minimize_request(
+                        decision.target, decision.requested_provider
+                    )
+                else:
+                    res = SwitchResult(
+                        ok=False,
+                        action="error",
+                        message="Window minimize controller not available.",
+                    )
+                res.decision = decision
+                res.latency_ms = (time.perf_counter() - t0) * 1000.0
+                return res
             target = decision.target
 
         if target is None:
+            if (
+                decision is not None
+                and decision.requested_provider
+                and self.on_launch_provider_request is not None
+            ):
+                res = await self.on_launch_provider_request(decision.requested_provider)
+                res.decision = decision
+                res.latency_ms = (time.perf_counter() - t0) * 1000.0
+                return res
             return SwitchResult(
                 ok=False,
                 action="not_found",

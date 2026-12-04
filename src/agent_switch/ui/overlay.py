@@ -97,6 +97,8 @@ class MissionControlUI:
         on_mic_toggle: Callable[[], None],
         get_sessions: Callable[[str], List[Session]],
         on_quit: Callable[[], None],
+        get_aliases: Optional[Callable[[], Dict[str, List[str]]]] = None,
+        on_save_aliases: Optional[Callable[[Dict[str, List[str]]], Dict[str, Any]]] = None,
         opacity: float = 0.96,
         toast_duration_ms: int = 5500,
         start_visible: bool = True,
@@ -108,6 +110,8 @@ class MissionControlUI:
         self.on_peek_click = on_peek_click
         self.on_mic_toggle = on_mic_toggle
         self.get_sessions = get_sessions
+        self.get_aliases = get_aliases
+        self.on_save_aliases = on_save_aliases
         self.on_quit = on_quit
 
         self.opacity = max(0.7, min(1.0, opacity))
@@ -118,6 +122,7 @@ class MissionControlUI:
 
         self._events: "queue.Queue[Tuple[str, Any]]" = queue.Queue()
         self._root = None
+        self._alias_dialog = None
         self._pill = None
         self._pill_label = None
         self._pill_frame = None
@@ -325,7 +330,23 @@ class MissionControlUI:
             font=("Segoe UI", 8, "bold"),
             cursor="hand2",
         )
-        peek_btn.pack(side="right")
+        peek_btn.pack(side="right", padx=(6, 0))
+
+        alias_btn = tk.Button(
+            header,
+            text="🏷 昵称",
+            command=lambda: self._open_alias_editor(),
+            bg="#1E293B",
+            fg=ACCENT_PURPLE,
+            activebackground=BG_CARD_HOVER,
+            activeforeground=TEXT_PRIMARY,
+            bd=0,
+            padx=8,
+            pady=2,
+            font=("Segoe UI", 8, "bold"),
+            cursor="hand2",
+        )
+        alias_btn.pack(side="right")
 
         # ---- Search / Voice command input bar ----
         input_wrap = tk.Frame(outer, bg=BORDER_SUBTLE, padx=1, pady=1)
@@ -407,7 +428,7 @@ class MissionControlUI:
         # ---- Footer shortcuts hint ----
         footer = tk.Label(
             outer,
-            text="Hold Alt+Space: Voice Switch   ·   Ctrl+Shift+Space: Toggle   ·   1-9 / Alt+1-9: Jump   ·   Esc: Hide",
+            text="Hold Alt+Space: Voice   ·   Ctrl+Shift+Space: Toggle   ·   1-9: Jump   ·   Right-Click / 🏷 昵称: Rename   ·   Esc: Hide",
             bg=BG_ROOT,
             fg=TEXT_MUTED,
             font=("Segoe UI", 8),
@@ -679,9 +700,13 @@ class MissionControlUI:
             )
             age_lbl.pack(side="right", padx=(6, 0))
 
-            # Bind click + hover on row and children
+            # Bind click + right-click (rename nickname) + hover on row and children
             def _bind_row(widget, sess=s, container=row, col=text_col):
                 widget.bind("<Button-1>", lambda _e, target=sess: self.on_select_session(target))
+                widget.bind(
+                    "<Button-3>",
+                    lambda _e, prov=sess.provider: self._open_alias_editor(focus_provider=prov),
+                )
                 widget.bind("<Enter>", lambda _e, r=container, c=col: self._set_row_bg(r, c, BG_CARD_HOVER))
                 widget.bind("<Leave>", lambda _e, r=container, c=col: self._set_row_bg(r, c, BG_CARD))
 
@@ -700,6 +725,197 @@ class MissionControlUI:
                     child.configure(bg=bg)
         except Exception:
             pass
+
+    def _open_alias_editor(self, focus_provider: Optional[str] = None) -> None:
+        """Open dark topmost modal to edit custom nicknames & hotword biasing live."""
+        if not self._root or self.get_aliases is None or self.on_save_aliases is None:
+            return
+        if self._alias_dialog is not None:
+            try:
+                self._alias_dialog.destroy()
+            except Exception:
+                pass
+            self._alias_dialog = None
+
+        tk = self._tk
+        current = dict(self.get_aliases() or {})
+
+        # Order providers: focus_provider first, then currently open sessions, then configured, then defaults
+        ordered_providers: List[str] = []
+
+        def _add_prov(p: str) -> None:
+            k = (p or "").strip().lower()
+            if k and k not in ordered_providers:
+                ordered_providers.append(k)
+
+        if focus_provider:
+            _add_prov(focus_provider)
+        for s in self._displayed_sessions:
+            _add_prov(s.provider)
+        for p in current.keys():
+            _add_prov(p)
+        for p in ("chatgpt", "claude", "cursor", "antigravity", "chrome", "gemini", "deepseek", "kimi", "doubao", "yuanbao", "powershell"):
+            _add_prov(p)
+        ordered_providers = ordered_providers[:12]
+
+        dlg = tk.Toplevel(self._root)
+        self._alias_dialog = dlg
+        dlg.title("AgentSwitch — 自定义昵称 & Hotword Biasing")
+        dlg.attributes("-topmost", True)
+        dlg.configure(bg=BG_ROOT)
+        dlg.resizable(False, False)
+
+        w, h = 540, min(600, 195 + len(ordered_providers) * 34)
+        sx = max(40, (self._root.winfo_screenwidth() - w) // 2)
+        sy = max(60, (self._root.winfo_screenheight() - h) // 2)
+        dlg.geometry(f"{w}x{h}+{sx}+{sy}")
+
+        wrap = tk.Frame(dlg, bg=BG_ROOT, padx=16, pady=14)
+        wrap.pack(fill="both", expand=True)
+
+        tk.Label(
+            wrap,
+            text="🏷 自定义昵称 & ASR Hotword Biasing",
+            bg=BG_ROOT,
+            fg=ACCENT_CYAN,
+            font=("Segoe UI Semibold", 11),
+            anchor="w",
+        ).pack(fill="x")
+        tk.Label(
+            wrap,
+            text="多个昵称用逗号分隔（如：阿柴, 小记）。保存后自动写入 config.toml 并实时更新热词偏置。",
+            bg=BG_ROOT,
+            fg=TEXT_SECONDARY,
+            font=("Segoe UI", 8),
+            anchor="w",
+        ).pack(fill="x", pady=(2, 10))
+
+        entries: Dict[str, Any] = {}
+        focus_widget = None
+
+        rows_frame = tk.Frame(wrap, bg=BG_ROOT)
+        rows_frame.pack(fill="both", expand=True)
+
+        for prov in ordered_providers:
+            r = tk.Frame(rows_frame, bg=BG_ROOT)
+            r.pack(fill="x", pady=3)
+            tk.Label(
+                r,
+                text=prov.upper(),
+                bg=BG_ROOT,
+                fg=PROVIDER_COLORS.get(prov, ACCENT_PURPLE),
+                font=("Segoe UI", 9, "bold"),
+                width=13,
+                anchor="w",
+            ).pack(side="left")
+
+            var = tk.StringVar(value=", ".join(current.get(prov, [])))
+            ent = tk.Entry(
+                r,
+                textvariable=var,
+                bg=BG_INPUT,
+                fg=TEXT_PRIMARY,
+                insertbackground=ACCENT_CYAN,
+                relief="flat",
+                font=("Segoe UI", 10),
+            )
+            ent.pack(side="left", fill="x", expand=True, ipady=4, padx=(6, 0))
+            entries[prov] = var
+            if focus_provider and prov == focus_provider.lower():
+                focus_widget = ent
+
+        # Custom new provider row
+        add_row = tk.Frame(wrap, bg=BG_ROOT)
+        add_row.pack(fill="x", pady=(10, 8))
+        new_prov_var = tk.StringVar()
+        new_alias_var = tk.StringVar()
+        tk.Entry(
+            add_row,
+            textvariable=new_prov_var,
+            bg=BG_INPUT,
+            fg=TEXT_SECONDARY,
+            insertbackground=ACCENT_CYAN,
+            relief="flat",
+            font=("Segoe UI", 9),
+            width=14,
+        ).pack(side="left", ipady=4)
+        tk.Entry(
+            add_row,
+            textvariable=new_alias_var,
+            bg=BG_INPUT,
+            fg=TEXT_PRIMARY,
+            insertbackground=ACCENT_CYAN,
+            relief="flat",
+            font=("Segoe UI", 9),
+        ).pack(side="left", fill="x", expand=True, ipady=4, padx=(6, 0))
+        new_prov_var.set("")
+        tk.Label(
+            wrap,
+            text="↑ 可在最底行新增应用名（左，如 obsidian）及昵称（右，如 笔记, 小本）",
+            bg=BG_ROOT,
+            fg=TEXT_MUTED,
+            font=("Segoe UI", 8),
+            anchor="w",
+        ).pack(fill="x", pady=(0, 8))
+
+        def _do_save(_event=None) -> None:
+            merged = dict(current)
+            for prov, var in entries.items():
+                raw_val = var.get().strip()
+                items = [x.strip() for x in raw_val.replace("，", ",").split(",") if x.strip()]
+                if items:
+                    merged[prov] = items
+                else:
+                    merged.pop(prov, None)
+            extra_p = new_prov_var.get().strip().lower()
+            extra_a = [
+                x.strip()
+                for x in new_alias_var.get().strip().replace("，", ",").split(",")
+                if x.strip()
+            ]
+            if extra_p and extra_a:
+                merged[extra_p] = extra_a
+
+            self.on_save_aliases(merged)
+            try:
+                dlg.destroy()
+            except Exception:
+                pass
+            self._alias_dialog = None
+
+        btns = tk.Frame(wrap, bg=BG_ROOT)
+        btns.pack(fill="x")
+        tk.Button(
+            btns,
+            text="Cancel",
+            command=lambda: dlg.destroy(),
+            bg="#1E293B",
+            fg=TEXT_SECONDARY,
+            bd=0,
+            padx=12,
+            pady=5,
+            font=("Segoe UI", 9),
+            cursor="hand2",
+        ).pack(side="right", padx=(8, 0))
+        tk.Button(
+            btns,
+            text="Save & Update Hotwords",
+            command=_do_save,
+            bg=ACCENT_GREEN,
+            fg="#052E16",
+            activebackground="#34D399",
+            bd=0,
+            padx=14,
+            pady=5,
+            font=("Segoe UI Semibold", 9),
+            cursor="hand2",
+        ).pack(side="right")
+
+        dlg.bind("<Escape>", lambda _e: dlg.destroy())
+        dlg.bind("<Return>", _do_save)
+        if focus_widget is not None:
+            focus_widget.focus_set()
+            focus_widget.icursor("end")
 
     def _periodic_refresh(self) -> None:
         if self._root:

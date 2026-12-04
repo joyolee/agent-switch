@@ -13,7 +13,7 @@ import webbrowser
 from . import __version__
 from .asr import AudioRecorder, create_asr_engine
 from .bridge import BridgeServer
-from .config import AppConfig, load_config
+from .config import AppConfig, load_config, save_aliases_to_config
 from .models import (
     INTENT_PEEK,
     STATUS_DONE,
@@ -22,6 +22,7 @@ from .models import (
     SwitchResult,
 )
 from .platform import WindowsController, WindowsWindowWatcher
+from .platform.windows import PROVIDER_HOME_URLS
 from .router import HybridRouter, build_hotword_list
 from .store import SessionStore
 from .ui import GlobalHotkeyManager, MissionControlUI
@@ -57,8 +58,10 @@ class AgentSwitchApp:
             port=config.server.port,
             on_session_change=self._on_session_change,
             on_switch_request=self._execute_switch_session,
+            on_minimize_request=self._execute_minimize_request,
+            on_launch_provider_request=self._execute_launch_provider,
             on_tab_index_request=self._execute_switch_tab_index,
-            on_aliases_update=self.update_aliases,
+            on_aliases_update=lambda a: self.update_aliases(a, persist=True),
             on_ws_clients_change=self._on_ws_clients_change,
             on_shutdown_request=self._on_remote_shutdown,
         )
@@ -137,6 +140,13 @@ class AgentSwitchApp:
 
         if self.config.windows.enabled:
             self.watcher.start()
+            # Pre-cache Windows StartApps in background for instant tray-wake / cold app launch
+            if self.windows.available:
+                threading.Thread(
+                    target=self.windows.load_start_apps_cache,
+                    name="AgentSwitch-StartAppsCache",
+                    daemon=True,
+                ).start()
 
         if self.config.hotkeys.enabled and not self.headless:
             self.hotkeys = GlobalHotkeyManager(
@@ -218,18 +228,142 @@ class AgentSwitchApp:
         if self.ui is not None:
             self.ui.post_ws_clients(count)
 
-    def update_aliases(self, aliases: dict) -> dict:
-        """Update custom nicknames live across both router and ASR hotword biasing."""
-        self.config.aliases = aliases
-        self.router.set_custom_aliases(aliases)
-        hotwords = build_hotword_list(aliases, self.config.asr.extra_hotwords)
+    def update_aliases(self, aliases: dict, *, persist: bool = False) -> dict:
+        """Update custom nicknames live across router, ASR hotword biasing, and optional config.toml."""
+        cleaned = {}
+        for k, vals in (aliases or {}).items():
+            key = str(k).strip().lower()
+            if not key:
+                continue
+            if isinstance(vals, str):
+                items = [v.strip() for v in vals.replace("，", ",").split(",") if v.strip()]
+            else:
+                items = [str(v).strip() for v in vals if str(v).strip()]
+            if items:
+                cleaned[key] = items
+
+        self.config.aliases = cleaned
+        self.router.set_custom_aliases(cleaned)
+        hotwords = build_hotword_list(cleaned, self.config.asr.extra_hotwords)
         if self.config.asr.hotword_biasing:
             custom_flat = []
-            for vals in aliases.values():
+            for vals in cleaned.values():
                 custom_flat.extend(vals)
             self.asr.set_hotwords(hotwords, custom_aliases=custom_flat)
-        logger.info("Updated custom aliases (%d providers) and %d hotwords", len(aliases), len(hotwords))
-        return {"aliases": aliases, "hotwords": hotwords}
+
+        saved_path = ""
+        if persist:
+            try:
+                saved = save_aliases_to_config(cleaned, self.config.config_path)
+                saved_path = str(saved)
+            except Exception as exc:
+                logger.warning("Failed persisting aliases to config.toml: %s", exc)
+
+        logger.info(
+            "Updated custom aliases (%d providers, %d hotwords, persisted=%s)",
+            len(cleaned),
+            len(hotwords),
+            bool(saved_path),
+        )
+        return {"aliases": cleaned, "hotwords": hotwords, "config_path": saved_path}
+
+    async def _execute_minimize_request(
+        self, session: Optional[Session], requested_provider: str
+    ) -> SwitchResult:
+        # 1. Explicit matched session
+        if session is not None:
+            if session.kind == "desktop" and session.hwnd:
+                if self.windows.minimize_hwnd(session.hwnd):
+                    return SwitchResult(
+                        ok=True,
+                        action="minimized_window",
+                        message=f"Minimized {session.provider}: {session.display_title}",
+                        session=session,
+                    )
+            elif session.kind == "web":
+                browser_hwnd = self.windows.find_browser_hwnd(session.title[:25])
+                if browser_hwnd and self.windows.minimize_hwnd(browser_hwnd):
+                    return SwitchResult(
+                        ok=True,
+                        action="minimized_window",
+                        message=f"Minimized browser for {session.provider}",
+                        session=session,
+                    )
+
+        # 2. Provider named directly (even if not matched in store)
+        if requested_provider:
+            hwnd = self.windows.find_provider_hwnd(requested_provider, include_hidden=False)
+            if hwnd and self.windows.minimize_hwnd(hwnd):
+                return SwitchResult(
+                    ok=True,
+                    action="minimized_window",
+                    message=f"Minimized {requested_provider}",
+                )
+            return SwitchResult(
+                ok=False,
+                action="not_found",
+                message=f"{requested_provider} has no open window to minimize.",
+            )
+
+        # 3. No provider named -> minimize current foreground window
+        fg = self.windows.get_foreground_window_info()
+        if fg and fg.hwnd and self.windows.minimize_hwnd(fg.hwnd):
+            return SwitchResult(
+                ok=True,
+                action="minimized_window",
+                message=f"Minimized {fg.provider}: {fg.title[:36]}",
+            )
+        return SwitchResult(
+            ok=False,
+            action="not_found",
+            message="No active window to minimize.",
+        )
+
+    async def _execute_launch_provider(self, provider: str) -> SwitchResult:
+        prov = (provider or "").strip().lower()
+        if not prov:
+            return SwitchResult(ok=False, action="not_found", message="No provider specified.")
+
+        ok, action = self.windows.launch_or_wake_provider(prov, self.config.apps)
+        if ok:
+            verb = "Woke" if action == "woke_tray_window" else ("Focused" if action == "focused_window" else "Launched")
+            return SwitchResult(
+                ok=True,
+                action=action,
+                message=f"{verb} {prov}",
+            )
+
+        # Web-first AI provider fallback (e.g. gemini / deepseek / kimi / doubao / yuanbao)
+        home_url = PROVIDER_HOME_URLS.get(prov)
+        if home_url:
+            if self.bridge.ws_client_count > 0:
+                resp = await self.bridge.send_extension_command(
+                    "open_url", {"url": home_url, "canonical_url": home_url}
+                )
+                if resp and resp.get("ok"):
+                    browser_hwnd = self.windows.find_browser_hwnd()
+                    if browser_hwnd:
+                        self.windows.focus_hwnd(browser_hwnd)
+                    return SwitchResult(
+                        ok=True,
+                        action="opened_provider_web",
+                        message=f"Opened {prov} in browser",
+                    )
+            try:
+                webbrowser.open(home_url, new=2)
+                return SwitchResult(
+                    ok=True,
+                    action="opened_provider_web",
+                    message=f"Opened {prov} ({home_url})",
+                )
+            except Exception as exc:
+                return SwitchResult(ok=False, action="error", message=f"Failed opening {prov}: {exc}")
+
+        return SwitchResult(
+            ok=False,
+            action="not_found",
+            message=f"Could not find or launch {prov}. Configure [apps] in config.toml.",
+        )
 
     async def _execute_switch_tab_index(self, tab_index: int) -> SwitchResult:
         res = await self.bridge.switch_tab_index_via_extension(tab_index)
@@ -240,7 +374,7 @@ class AgentSwitchApp:
         return res
 
     async def _execute_switch_session(self, session: Session) -> SwitchResult:
-        # 1. Desktop IDE / Terminal window via Win32 ctypes
+        # 1. Desktop IDE / Terminal / App window via Win32 ctypes (with tray-wake/launch fallback)
         if session.kind == "desktop":
             if session.hwnd and self.windows.focus_hwnd(session.hwnd):
                 self.store.upsert_session(
@@ -253,6 +387,15 @@ class AgentSwitchApp:
                     ok=True,
                     action="focused_window",
                     message=f"Focused {session.provider}: {session.display_title}",
+                    session=session,
+                )
+            # Stale HWND or minimized to system tray -> wake or launch automatically!
+            ok, action = self.windows.launch_or_wake_provider(session.provider, self.config.apps)
+            if ok:
+                return SwitchResult(
+                    ok=True,
+                    action=action,
+                    message=f"Woke/Launched {session.provider}",
                     session=session,
                 )
             return SwitchResult(
@@ -480,6 +623,8 @@ class AgentSwitchApp:
             ).start(),
             on_mic_toggle=self._on_mic_button_toggle,
             get_sessions=self._get_sessions_for_ui,
+            get_aliases=lambda: dict(self.config.aliases),
+            on_save_aliases=self._on_ui_save_aliases,
             on_quit=self.stop,
             opacity=self.config.ui.opacity,
             toast_duration_ms=self.config.ui.toast_duration_ms,
@@ -491,6 +636,21 @@ class AgentSwitchApp:
             self.ui.run_mainloop()
         finally:
             self.stop()
+
+    def _on_ui_save_aliases(self, aliases: dict) -> dict:
+        info = self.update_aliases(aliases, persist=True)
+        hw_count = len(info.get("hotwords") or [])
+        if self.ui:
+            self.ui.post_feedback(
+                f"Saved aliases to config.toml · {hw_count} hotwords active",
+                ACCENT_GREEN,
+            )
+            self.ui.post_pill(
+                f"✅ 昵称已保存并更新 Hotword Biasing ({hw_count} 热词生效)",
+                accent=ACCENT_GREEN,
+                auto_hide_ms=3500,
+            )
+        return info
 
 
 def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:

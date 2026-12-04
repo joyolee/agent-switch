@@ -85,11 +85,13 @@ scripts\start_windows.bat
 | 按住 `Alt + Space` | 开始录音（松开即转写并切换；无 ASR 时自动聚焦文字输入框） |
 | `Ctrl + Shift + Space` | 显示 / 隐藏 Mission Control 浮窗 |
 | `1` – `9`（输入框为空）或 `Alt+1..9` | 一键直达对应序号会话 |
+| `🏷 昵称` 按钮 / 右键任意会话 | 可视化编辑自定义昵称，保存后自动写回 `config.toml` 并实时刷新 Whisper Hotwords |
 | `Esc` | 隐藏浮窗 |
 
 **中 / 英 / 德混说指令示例：**
-- **切换（SWITCH）**：`"切回刚才那个 Claude"` · `"重开 Kimi 报税"` · `"back to deepseek sql"` · `"zurück zu Cursor"` · `"打开 Chrome"`
-- **自定义昵称（Hotword Biasing + 语音谐音容错）**：在 `config.toml` 的 `[aliases]` 配置后可直接喊昵称，如 `"打开阿柴"`（ChatGPT）、`"切到阿劳"`（Claude）、`"打开 Arthur"`（Cursor）、`"看一下 AT"`（Antigravity）——自动注入 Whisper `hotwords` 偏置，且支持中文同音/英文近似发音容错。
+- **切换 / 托盘唤醒 / 冷启动（SWITCH）**：`"切回刚才那个 Claude"` · `"重开 Kimi 报税"` · `"打开阿柴"`（即使 ChatGPT 收进系统托盘或未启动，也会通过 Windows StartApps / `[apps]` 自动唤醒或启动）· `"zurück zu Cursor"` · `"打开 Chrome"`
+- **退下 / 最小化（MINIMIZE）**：`"阿劳，你可以走了"` · `"把 Chrome 最小化"` · `"Cursor 收起来"` · `"minimize Claude"` · `"Claude weg"`（不指定对象时默认最小化当前前台窗口）
+- **自定义昵称（Hotword Biasing + 语音谐音容错）**：在浮窗点 `🏷 昵称`（或编辑 `config.toml` 的 `[aliases]`）即可自由命名，如 `"打开阿柴"`（ChatGPT）、`"切到阿劳"`（Claude）、`"打开 Arthur"`（Cursor）、`"看一下 AT"`（Antigravity）——自动注入 Whisper `hotwords` 偏置，且支持中文同音/英文近似发音容错。
 - **浏览器按序号切标签页**：`"切到 Chrome 第3个标签页"` · `"浏览器最后一个标签页"` · `"third tab"`（需加载 Chrome/Edge 扩展）
 - **瞄一眼（PEEK）**：`"看看状态"` · `"DeepSeek 跑完了吗"` · `"看一下 AT 怎么样了"` · `"status"` · `"wie weit ist Claude, fertig?"`
 

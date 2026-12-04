@@ -2,9 +2,11 @@ from __future__ import annotations
 
 import ctypes
 from dataclasses import dataclass
+import json
 import logging
 import os
 import re
+import subprocess
 import sys
 import threading
 import time
@@ -62,7 +64,38 @@ IGNORED_WINDOW_TITLES: Set[str] = {
 }
 
 SW_SHOW = 5
+SW_MINIMIZE = 6
 SW_RESTORE = 9
+
+# Preferred Windows Start Menu / Store app display names for auto-launch & tray-wake
+PROVIDER_START_APP_NAMES: Dict[str, Tuple[str, ...]] = {
+    "chatgpt": ("chatgpt", "chatgpt classic"),
+    "claude": ("claude",),
+    "cursor": ("cursor",),
+    "vscode": ("visual studio code",),
+    "antigravity": ("antigravity",),
+    "chrome": ("google chrome",),
+    "edge": ("microsoft edge",),
+    "brave": ("brave",),
+    "firefox": ("firefox", "mozilla firefox"),
+    "terminal": ("terminal", "windows terminal"),
+    "powershell": ("powershell 7", "windows powershell"),
+    "obsidian": ("obsidian",),
+    "windsurf": ("windsurf",),
+}
+
+# Default web URLs when user asks to open a web-first AI provider with no open/closed tab yet
+PROVIDER_HOME_URLS: Dict[str, str] = {
+    "chatgpt": "https://chatgpt.com",
+    "claude": "https://claude.ai",
+    "gemini": "https://gemini.google.com",
+    "deepseek": "https://chat.deepseek.com",
+    "perplexity": "https://www.perplexity.ai",
+    "kimi": "https://www.kimi.com",
+    "doubao": "https://www.doubao.com",
+    "yuanbao": "https://yuanbao.tencent.com",
+    "grok": "https://grok.com",
+}
 PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
 ASFW_ANY = 0xFFFFFFFF
 VK_MENU = 0x12  # ALT key
@@ -120,6 +153,8 @@ class WindowsController:
         self.available = sys.platform == "win32"
         self._user32 = None
         self._kernel32 = None
+        self._start_apps_lock = threading.Lock()
+        self._start_apps_cache: Optional[Dict[str, str]] = None
         if self.available:
             self._init_win32()
 
@@ -319,6 +354,160 @@ class WindowsController:
         if not self.available or not hwnd:
             return False
         return bool(self._user32.IsWindow(hwnd))
+
+    def minimize_hwnd(self, hwnd: int) -> bool:
+        """Minimize a Windows top-level window cleanly."""
+        if not self.available or not hwnd:
+            return False
+        if not self._user32.IsWindow(hwnd):
+            return False
+        self._user32.ShowWindow(hwnd, SW_MINIMIZE)
+        return True
+
+    def find_provider_hwnd(
+        self, provider: str, *, include_hidden: bool = False
+    ) -> Optional[int]:
+        """Locate a top-level HWND belonging to `provider` (optionally including tray-hidden ones)."""
+        if not self.available or not provider:
+            return None
+        prov = provider.strip().lower()
+        if not include_hidden:
+            for w in self.enumerate_windows(tracked_only=True):
+                if w.provider == prov:
+                    return w.hwnd
+            return None
+
+        from ctypes import wintypes
+
+        found: List[int] = []
+        WNDENUMPROC = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+
+        def _cb(hwnd: int, _lparam: int) -> bool:
+            title = self.get_window_title(hwnd)
+            if not title or title.lower() in IGNORED_WINDOW_TITLES:
+                return True
+            _, pid = self.get_window_pid(hwnd)
+            proc = self.get_process_name(pid)
+            if classify_desktop_process(proc) == prov:
+                found.append(int(hwnd))
+            return True
+
+        self._user32.EnumWindows(WNDENUMPROC(_cb), 0)
+        return found[0] if found else None
+
+    def load_start_apps_cache(self, *, force: bool = False) -> Dict[str, str]:
+        """Cache Windows Start Menu / Store AppIDs via PowerShell Get-StartApps."""
+        if not self.available:
+            return {}
+        with self._start_apps_lock:
+            if self._start_apps_cache is not None and not force:
+                return dict(self._start_apps_cache)
+        mapping: Dict[str, str] = {}
+        try:
+            creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+            proc = subprocess.run(
+                [
+                    "powershell",
+                    "-NoProfile",
+                    "-NonInteractive",
+                    "-Command",
+                    "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; "
+                    "Get-StartApps | Select-Object Name, AppID | ConvertTo-Json -Compress",
+                ],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=8,
+                creationflags=creationflags,
+            )
+            if proc.returncode == 0 and proc.stdout.strip():
+                raw = json.loads(proc.stdout)
+                if isinstance(raw, dict):
+                    raw = [raw]
+                for item in raw:
+                    name = str(item.get("Name") or "").strip().lower()
+                    app_id = str(item.get("AppID") or "").strip()
+                    if name and app_id and name not in mapping:
+                        mapping[name] = app_id
+        except Exception as exc:
+            logger.debug("Get-StartApps cache skipped: %s", exc)
+
+        with self._start_apps_lock:
+            self._start_apps_cache = mapping
+        return dict(mapping)
+
+    def _resolve_start_app_id(self, provider: str) -> Optional[str]:
+        cache = self.load_start_apps_cache()
+        if not cache:
+            return None
+        prov = provider.strip().lower()
+        preferred = PROVIDER_START_APP_NAMES.get(prov, (prov,))
+        # 1. Exact display-name match in priority order
+        for target_name in preferred:
+            if target_name in cache:
+                return cache[target_name]
+        # 2. Substring match fallback
+        for target_name in preferred:
+            for name, app_id in cache.items():
+                if target_name in name:
+                    return app_id
+        return None
+
+    def launch_target(self, target: str) -> bool:
+        """Launch a Windows executable, shortcut, or shell:AppsFolder URI."""
+        if not self.available or not target:
+            return False
+        cmd = target.strip()
+        try:
+            if cmd.lower().startswith("shell:"):
+                subprocess.Popen(["explorer.exe", cmd])
+                return True
+            if os.path.exists(cmd):
+                os.startfile(cmd)  # type: ignore[attr-defined]
+                return True
+            subprocess.Popen(cmd, shell=True)
+            return True
+        except Exception as exc:
+            logger.warning("Failed to launch %r: %s", cmd, exc)
+            return False
+
+    def launch_or_wake_provider(
+        self,
+        provider: str,
+        custom_apps: Optional[Dict[str, str]] = None,
+    ) -> Tuple[bool, str]:
+        """Bring a minimized/tray-hidden desktop app back or launch it cold.
+
+        Returns `(ok, action)` where action is `"focused_window"`, `"woke_tray_window"`,
+        or `"launched_app"`.
+        """
+        if not self.available or not provider:
+            return False, "unavailable"
+        prov = provider.strip().lower()
+
+        # 1. Already visible or minimized on taskbar -> restore & focus immediately
+        live_hwnd = self.find_provider_hwnd(prov, include_hidden=False)
+        if live_hwnd and self.focus_hwnd(live_hwnd):
+            return True, "focused_window"
+
+        # 2. Explicit user-configured launch path/command in [apps]
+        if custom_apps and prov in custom_apps:
+            if self.launch_target(custom_apps[prov]):
+                return True, "launched_app"
+
+        # 3. Windows Start Menu / Store AppID (also wakes ChatGPT/Claude from system tray!)
+        app_id = self._resolve_start_app_id(prov)
+        if app_id:
+            if self.launch_target(f"shell:AppsFolder\\{app_id}"):
+                return True, "launched_app"
+
+        # 4. Hidden top-level window fallback
+        hidden_hwnd = self.find_provider_hwnd(prov, include_hidden=True)
+        if hidden_hwnd and self.focus_hwnd(hidden_hwnd):
+            return True, "woke_tray_window"
+
+        return False, "not_found"
 
     def focus_hwnd(self, hwnd: int) -> bool:
         """Reliably bring a window to foreground on Windows 10/11.

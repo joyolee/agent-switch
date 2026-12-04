@@ -74,3 +74,10 @@ claude = ["阿劳", "小劳"]
 cursor = ["Arthur", "阿瑟"]
 antigravity = ["AT"]
 
+[apps]
+# Optional explicit launch commands/paths when an app is minimized to tray or not yet started.
+# Leave empty to use automatic Windows executable / Start Menu / Microsoft Store discovery.
+# chatgpt = "shell:AppsFolder\\OpenAI.ChatGPT-Desktop_2p2nqsd0c76g0!ChatGPT"
+# cursor = "C:\\Users\\you\\AppData\\Local\\Programs\\cursor\\Cursor.exe"
+
+

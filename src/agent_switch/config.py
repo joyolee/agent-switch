@@ -139,7 +139,8 @@ class ASRConfig:
     whisper_prompt: str = (
         "AgentSwitch commands: 打开 Chrome, Edge, Cursor, VS Code, PowerShell, Terminal, "
         "Antigravity, Obsidian, ChatGPT, Claude, Gemini, DeepSeek, Perplexity, Kimi, 豆包, 元宝, Grok. "
-        "切到, 切回, 打开, 看看状态, 跑完了吗, switch to, open, status, zurück zu, fertig."
+        "切到, 切回, 打开, 最小化, 收起来, 退下, 你可以走了, 看看状态, 跑完了吗, "
+        "switch to, open, minimize, hide, status, zurück zu, fertig, weg."
     )
     hotword_biasing: bool = True
     extra_hotwords: list = field(default_factory=list)
@@ -177,6 +178,8 @@ class AppConfig:
     ui: UIConfig = field(default_factory=UIConfig)
     hotkeys: HotkeysConfig = field(default_factory=HotkeysConfig)
     aliases: Dict[str, list] = field(default_factory=dict)
+    apps: Dict[str, str] = field(default_factory=dict)
+    config_path: str = "config.toml"
 
 
 def _apply_section(target: Any, values: Dict[str, Any]) -> None:
@@ -192,7 +195,7 @@ def _normalize_aliases(raw_aliases: Dict[str, Any]) -> Dict[str, list]:
         if not key:
             continue
         if isinstance(val, str):
-            items = [v.strip() for v in val.split(",") if v.strip()]
+            items = [v.strip() for v in re.split(r"[,，]", val) if v.strip()]
         elif isinstance(val, (list, tuple)):
             items = [str(v).strip() for v in val if str(v).strip()]
         else:
@@ -200,6 +203,78 @@ def _normalize_aliases(raw_aliases: Dict[str, Any]) -> Dict[str, list]:
         if items:
             out[key] = items
     return out
+
+
+def _format_toml_string(val: str) -> str:
+    escaped = val.replace("\\", "\\\\").replace('"', '\\"')
+    return f'"{escaped}"'
+
+
+def render_aliases_toml_section(aliases: Dict[str, Any]) -> str:
+    """Render a clean `[aliases]` TOML section."""
+    normalized = _normalize_aliases(aliases)
+    lines = [
+        "[aliases]",
+        "# Custom nicknames for any AI provider or desktop app.",
+        "# Automatically used for BOTH ASR hotword biasing AND fuzzy phonetic routing!",
+    ]
+    for provider in sorted(normalized.keys()):
+        items = ", ".join(_format_toml_string(item) for item in normalized[provider])
+        lines.append(f"{provider} = [{items}]")
+    return "\n".join(lines) + "\n"
+
+
+def save_aliases_to_config(
+    aliases: Dict[str, Any],
+    path: Optional[str] = None,
+) -> Path:
+    """Persist `[aliases]` to config.toml while preserving all other sections and comments."""
+    target = Path(path or os.environ.get("AGENTSWITCH_CONFIG") or "config.toml")
+    section_text = render_aliases_toml_section(aliases)
+
+    if not target.exists():
+        example = target.parent / "config.example.toml"
+        if example.is_file():
+            existing = example.read_text(encoding="utf-8")
+        else:
+            existing = ""
+    else:
+        existing = target.read_text(encoding="utf-8")
+
+    if not existing.strip():
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(section_text, encoding="utf-8")
+        return target
+
+    # Surgically replace existing [aliases] section up to the next [section] header (or EOF)
+    lines = existing.splitlines(keepends=True)
+    start_idx: Optional[int] = None
+    end_idx: Optional[int] = None
+    for i, line in enumerate(lines):
+        stripped = _strip_toml_comment(line).strip()
+        if stripped == "[aliases]":
+            start_idx = i
+            continue
+        if start_idx is not None and stripped.startswith("[") and stripped.endswith("]"):
+            end_idx = i
+            break
+
+    if start_idx is not None:
+        before = "".join(lines[:start_idx]).rstrip()
+        after = "".join(lines[end_idx:]).lstrip("\r\n") if end_idx is not None else ""
+        parts = []
+        if before:
+            parts.append(before + "\n\n")
+        parts.append(section_text)
+        if after:
+            parts.append("\n" + after)
+        new_content = "".join(parts)
+    else:
+        new_content = existing.rstrip() + "\n\n" + section_text
+
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(new_content, encoding="utf-8")
+    return target
 
 
 def load_config(path: Optional[str] = None) -> AppConfig:
@@ -220,6 +295,7 @@ def load_config(path: Optional[str] = None) -> AppConfig:
             break
 
     if chosen is not None:
+        cfg.config_path = str(chosen)
         raw = load_toml_file(chosen)
         section_map = {
             "server": cfg.server,
@@ -236,6 +312,14 @@ def load_config(path: Optional[str] = None) -> AppConfig:
                 _apply_section(obj, raw[name])
         if isinstance(raw.get("aliases"), dict):
             cfg.aliases = _normalize_aliases(raw["aliases"])
+        if isinstance(raw.get("apps"), dict):
+            cfg.apps = {
+                str(k).strip().lower(): str(v).strip()
+                for k, v in raw["apps"].items()
+                if str(k).strip() and str(v).strip()
+            }
+    elif path:
+        cfg.config_path = path
 
     # Allow environment overrides for API keys without writing secrets to disk
     if not cfg.llm.api_key and os.environ.get("OPENAI_API_KEY"):

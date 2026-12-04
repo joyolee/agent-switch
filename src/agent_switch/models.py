@@ -13,6 +13,7 @@ VALID_STATUSES = {STATUS_RUNNING, STATUS_DONE, STATUS_IDLE, STATUS_CLOSED}
 
 INTENT_SWITCH = "SWITCH"
 INTENT_PEEK = "PEEK"
+INTENT_MINIMIZE = "MINIMIZE"
 
 
 @dataclass
@@ -74,6 +75,7 @@ class RouteDecision:
     peek_sessions: List[Session] = field(default_factory=list)
     tab_index: Optional[int] = None  # 1-based browser tab index, or -1 for last tab
     matched_alias: str = ""
+    requested_provider: str = ""
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -88,6 +90,7 @@ class RouteDecision:
             "peek_sessions": [s.to_dict() for s in self.peek_sessions[:10]],
             "tab_index": self.tab_index,
             "matched_alias": self.matched_alias,
+            "requested_provider": self.requested_provider,
         }
 
 

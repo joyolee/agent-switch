@@ -6,6 +6,7 @@ import time
 from typing import Dict, List, Optional, Sequence, Set, Tuple
 
 from ..models import (
+    INTENT_MINIMIZE,
     INTENT_PEEK,
     INTENT_SWITCH,
     STATUS_CLOSED,
@@ -243,6 +244,23 @@ def extract_tab_index(query: str) -> Optional[int]:
             return idx
     return None
 
+_MINIMIZE_PATTERNS: Tuple[re.Pattern, ...] = (
+    # Chinese
+    re.compile(
+        r"(最小化|收起来|收起|藏起来|隐藏|退下|你可以走了|可以走了|你走吧|走吧|先走吧|滚吧|下去吧|先下去|关小|缩小|靠边|先收起来)"
+    ),
+    # English
+    re.compile(
+        r"\b(minimi[sz]e|hide|dismiss|go\s+away|put\s+away|tuck\s+away|send\s+away|get\s+out\s+of\s+the\s+way)\b",
+        re.IGNORECASE,
+    ),
+    # German
+    re.compile(
+        r"\b(minimier\w*|versteck\w*|ausblend\w*|weg\s+damit|kannst\s+gehen|geh\s+weg|mach\s+klein)\b",
+        re.IGNORECASE,
+    ),
+)
+
 _SWITCH_EXPLICIT_PATTERNS: Tuple[re.Pattern, ...] = (
     re.compile(r"(切到|切换|切回|打开|回到|跳到|转到|重开|恢复|去那个)"),
     re.compile(
@@ -461,10 +479,13 @@ def extract_provider_matches(
 
 
 def detect_intent(query: str) -> str:
-    """Classify a query into INTENT_PEEK or INTENT_SWITCH."""
+    """Classify a query into INTENT_MINIMIZE, INTENT_PEEK, or INTENT_SWITCH."""
     text = (query or "").strip()
     if not text:
         return INTENT_PEEK
+
+    if any(p.search(text) for p in _MINIMIZE_PATTERNS):
+        return INTENT_MINIMIZE
 
     has_peek = any(p.search(text) for p in _PEEK_PATTERNS)
     has_switch = any(p.search(text) for p in _SWITCH_EXPLICIT_PATTERNS)
@@ -569,6 +590,7 @@ class HeuristicRouter:
         tab_index = extract_tab_index(clean_query)
         provider_hits = extract_provider_matches(clean_query, custom_aliases=self.custom_aliases)
         providers = [p for p, _, _ in provider_hits]
+        requested_provider = providers[0] if providers else ""
         matched_alias = provider_hits[0][1] if provider_hits else ""
 
         if tab_index is not None:
@@ -583,6 +605,7 @@ class HeuristicRouter:
                 candidates=[],
                 tab_index=tab_index,
                 matched_alias=matched_alias,
+                requested_provider=requested_provider,
             )
 
         if not sessions:
@@ -591,13 +614,14 @@ class HeuristicRouter:
                 query=clean_query,
                 intent=intent,
                 target=None,
-                confidence=0.0,
+                confidence=0.8 if requested_provider else 0.0,
                 latency_ms=elapsed,
                 source="heuristic",
                 candidates=[],
                 peek_summary="No tracked AI sessions yet.",
                 peek_sessions=[],
                 matched_alias=matched_alias,
+                requested_provider=requested_provider,
             )
 
         wants_recency = bool(_RECENCY_HINT_RE.search(clean_query))
@@ -774,11 +798,45 @@ class HeuristicRouter:
             peek_summary = _format_peek_summary(sessions, providers)
             confidence = max(confidence, 0.85)
 
+        # Resolve final target cleanly for SWITCH vs MINIMIZE vs PEEK
+        resolved_target: Optional[Session] = top.session
+        if intent == INTENT_PEEK:
+            resolved_target = peek_sessions[0] if peek_sessions else top.session
+        elif intent == INTENT_MINIMIZE:
+            if providers:
+                pset = set(providers)
+                open_matches = [
+                    c.session
+                    for c in scored
+                    if c.session.provider in pset and c.session.status != STATUS_CLOSED
+                ]
+                resolved_target = open_matches[0] if open_matches else None
+                confidence = 0.9 if resolved_target is not None else 0.5
+            else:
+                # No provider named (e.g. just "最小化" / "你可以走了") -> minimize foreground window
+                resolved_target = None
+                confidence = 0.85
+        elif intent == INTENT_SWITCH and providers:
+            pset = set(providers)
+            provider_candidates = [c for c in scored if c.session.provider in pset]
+            usable = [
+                c.session
+                for c in provider_candidates
+                if c.session.status != STATUS_CLOSED or c.session.kind == "web"
+            ]
+            if usable:
+                resolved_target = usable[0]
+            else:
+                # Provider was explicitly named, but no open window or reopenable web tab exists
+                # -> leave target=None with requested_provider set so desktop app launcher/tray-wake runs!
+                resolved_target = None
+                confidence = max(confidence, 0.85)
+
         elapsed_ms = (time.perf_counter() - t0) * 1000.0
         return RouteDecision(
             query=clean_query,
             intent=intent,
-            target=top.session if intent == INTENT_SWITCH else (peek_sessions[0] if peek_sessions else top.session),
+            target=resolved_target,
             confidence=confidence,
             latency_ms=elapsed_ms,
             source="heuristic",
@@ -787,4 +845,5 @@ class HeuristicRouter:
             peek_sessions=peek_sessions[:10],
             tab_index=tab_index,
             matched_alias=matched_alias,
+            requested_provider=requested_provider,
         )
