@@ -135,6 +135,115 @@
     });
   }
 
+  const VOICE_HIGH_KEYWORDS = [
+    "dictate",
+    "dictation",
+    "start dictation",
+    "stop dictation",
+    "voice input",
+    "speech to text",
+    "听写",
+    "语音输入",
+    "开始语音",
+    "spracheingabe",
+    "diktieren"
+  ];
+
+  const VOICE_MED_KEYWORDS = [
+    "microphone",
+    "mic",
+    "麦克风",
+    "话筒",
+    "mikrofon",
+    "record voice",
+    "录音",
+    "按住说话",
+    "语音"
+  ];
+
+  const VOICE_EXCLUDE_KEYWORDS = [
+    "read aloud",
+    "朗读",
+    "voice settings",
+    "语音设置",
+    "audio settings",
+    "volume",
+    "mute",
+    "静音",
+    "speaker",
+    "voice mode",
+    "voice call",
+    "语音通话",
+    "实时语音"
+  ];
+
+  function scoreDomVoiceButton(el) {
+    if (!el || !isVisible(el) || el.disabled) return -1;
+    const label = [
+      el.getAttribute("aria-label") || "",
+      el.getAttribute("title") || "",
+      el.getAttribute("data-testid") || "",
+      el.getAttribute("data-tooltip") || "",
+      (el.innerText || "").trim()
+    ]
+      .join(" ")
+      .replace(/\s+/g, " ")
+      .trim()
+      .toLowerCase();
+
+    if (!label) return 0;
+    for (const bad of VOICE_EXCLUDE_KEYWORDS) {
+      if (label.includes(bad)) return -10;
+    }
+    for (const kw of VOICE_HIGH_KEYWORDS) {
+      if (label.includes(kw)) return 10;
+    }
+    for (const kw of VOICE_MED_KEYWORDS) {
+      if (label.includes(kw)) return 7;
+    }
+    if (label.includes("voice") || label.includes("speech")) return 4;
+    return 0;
+  }
+
+  function clickNativeVoiceButton() {
+    const candidates = document.querySelectorAll('button, [role="button"]');
+    let bestEl = null;
+    let bestScore = 0;
+    let bestLabel = "";
+
+    for (const el of candidates) {
+      const sc = scoreDomVoiceButton(el);
+      if (sc > bestScore) {
+        bestScore = sc;
+        bestEl = el;
+        bestLabel =
+          el.getAttribute("aria-label") ||
+          el.getAttribute("title") ||
+          el.getAttribute("data-testid") ||
+          (el.innerText || "").trim() ||
+          "microphone";
+      }
+    }
+
+    if (!bestEl) {
+      return { ok: false, error: "No visible native microphone/dictation button found on page." };
+    }
+    try {
+      bestEl.focus();
+      bestEl.click();
+      return { ok: true, label: bestLabel.slice(0, 60) };
+    } catch (err) {
+      return { ok: false, error: String(err) };
+    }
+  }
+
+  chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+    if (msg && msg.type === "trigger_native_voice") {
+      sendResponse(clickNativeVoiceButton());
+      return false;
+    }
+  });
+
   setInterval(() => pushUpdate(false), 2500);
   setTimeout(() => pushUpdate(true), 1000);
 })();

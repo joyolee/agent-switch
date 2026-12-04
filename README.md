@@ -82,7 +82,8 @@ scripts\start_windows.bat
 
 | 快捷键 / 操作 | 功能 |
 |---|---|
-| 按住 `Alt + Space` | 开始录音（松开即转写并切换；无 ASR 时自动聚焦文字输入框） |
+| 按住 `Alt + Space` | 语音调度（松开即转写并切换/唤醒/最小化；无 ASR 时自动聚焦文字输入框） |
+| 按一下 `Alt + D` | **一键开启当前前台 Agent 自带的原生语音输入**（网页 AI 自动点击页面麦克风按钮，桌面 App 通过 Windows UIA / 原生快捷键触发，说完直接回车或点发送） |
 | `Ctrl + Shift + Space` | 显示 / 隐藏 Mission Control 浮窗 |
 | `1` – `9`（输入框为空）或 `Alt+1..9` | 一键直达对应序号会话 |
 | `🏷 昵称` 按钮 / 右键任意会话 | 可视化编辑自定义昵称，保存后自动写回 `config.toml` 并实时刷新 Whisper Hotwords |
@@ -103,7 +104,9 @@ scripts\start_windows.bat
 - `GET /sessions?limit=50&include_closed=true`：按最近活跃排序返回会话列表
 - `GET /aliases` / `POST /aliases`：查看或热更新自定义昵称（同步刷新路由与 ASR Hotwords）
 - `POST /route`：`{"query": "切到 Claude 重构"}` → 返回意图（`SWITCH` / `PEEK`）、置信度、候选打分与路由耗时（`<5ms`）
-- `POST /switch`：`{"query": "..."}` 或 `{"session_id": 1}` → 直接聚焦标签页 / 重开已关闭对话 URL / 按序号切浏览器标签页 / 聚焦桌面 IDE 或终端窗口
+- `POST /switch`：`{"query": "..."}` 或 `{"session_id": 1}` → 直接聚焦标签页 / 重开已关闭对话 URL / 按序号切浏览器标签页 / 聚焦或最小化桌面窗口
+- `POST /voice/trigger`：触发当前前台 Agent 自带的原生语音输入（与 `Alt+D` 等价）
+- `GET /voice/inspect`：列出当前前台桌面窗口的可点击 UIA 按钮名称与评分（用于给特殊应用微调 `[voice_triggers]`）
 - `POST /shutdown`：优雅退出当前实例（新实例启动时自动调用以实现单实例无缝接管）
 - `WS /ws`：RFC 6455 WebSocket 通道，供 Chrome/Edge 扩展实时同步标签页与 DOM 流式状态
 

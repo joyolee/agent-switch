@@ -165,6 +165,16 @@ class HotkeysConfig:
     enabled: bool = True
     ptt: str = "alt+space"
     toggle_overlay: str = "ctrl+shift+space"
+    native_voice: str = "alt+d"
+
+
+@dataclass
+class VoiceTriggerConfig:
+    enabled: bool = True
+    # Optional fallback to Windows native Win+H voice typing if no in-app mic button is found
+    fallback_win_h: bool = False
+    uia_max_depth: int = 16
+    uia_timeout_sec: float = 2.0
 
 
 @dataclass
@@ -177,8 +187,10 @@ class AppConfig:
     asr: ASRConfig = field(default_factory=ASRConfig)
     ui: UIConfig = field(default_factory=UIConfig)
     hotkeys: HotkeysConfig = field(default_factory=HotkeysConfig)
+    voice: VoiceTriggerConfig = field(default_factory=VoiceTriggerConfig)
     aliases: Dict[str, list] = field(default_factory=dict)
     apps: Dict[str, str] = field(default_factory=dict)
+    voice_triggers: Dict[str, str] = field(default_factory=dict)
     config_path: str = "config.toml"
 
 
@@ -306,6 +318,7 @@ def load_config(path: Optional[str] = None) -> AppConfig:
             "asr": cfg.asr,
             "ui": cfg.ui,
             "hotkeys": cfg.hotkeys,
+            "voice": cfg.voice,
         }
         for name, obj in section_map.items():
             if isinstance(raw.get(name), dict):
@@ -316,6 +329,12 @@ def load_config(path: Optional[str] = None) -> AppConfig:
             cfg.apps = {
                 str(k).strip().lower(): str(v).strip()
                 for k, v in raw["apps"].items()
+                if str(k).strip() and str(v).strip()
+            }
+        if isinstance(raw.get("voice_triggers"), dict):
+            cfg.voice_triggers = {
+                str(k).strip().lower(): str(v).strip()
+                for k, v in raw["voice_triggers"].items()
                 if str(k).strip() and str(v).strip()
             }
     elif path:

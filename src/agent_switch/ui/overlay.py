@@ -428,7 +428,7 @@ class MissionControlUI:
         # ---- Footer shortcuts hint ----
         footer = tk.Label(
             outer,
-            text="Hold Alt+Space: Voice   ·   Ctrl+Shift+Space: Toggle   ·   1-9: Jump   ·   Right-Click / 🏷 昵称: Rename   ·   Esc: Hide",
+            text="Alt+Space: Switch   ·   Alt+D: App Voice   ·   Ctrl+Shift+Space: Toggle   ·   1-9: Jump   ·   🏷 昵称 / Right-Click: Rename",
             bg=BG_ROOT,
             fg=TEXT_MUTED,
             font=("Segoe UI", 8),

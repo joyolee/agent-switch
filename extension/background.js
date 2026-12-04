@@ -210,6 +210,41 @@ async function handleCommand(msg) {
       return;
     }
 
+    if (command === "trigger_native_voice") {
+      let tabs = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+      if (!tabs || !tabs.length) {
+        tabs = await chrome.tabs.query({ active: true });
+      }
+      const activeTab = tabs && tabs[0];
+      if (!activeTab || typeof activeTab.id !== "number") {
+        reply(false, { error: "No active browser tab found." });
+        return;
+      }
+      const provider = detectProvider(activeTab.url) || "browser";
+      try {
+        const res = await chrome.tabs.sendMessage(activeTab.id, { type: "trigger_native_voice" });
+        if (res && res.ok) {
+          reply(true, {
+            action: "extension_dom",
+            provider,
+            label: res.label || "mic",
+            title: activeTab.title || ""
+          });
+        } else {
+          reply(false, {
+            provider,
+            error: (res && res.error) || `No native mic button found on ${provider} tab.`
+          });
+        }
+      } catch (err) {
+        reply(false, {
+          provider,
+          error: `Content script unavailable on active tab (${provider}): ${String(err)}`
+        });
+      }
+      return;
+    }
+
     reply(false, { error: `Unknown command: ${command}` });
   } catch (err) {
     reply(false, { error: String(err) });

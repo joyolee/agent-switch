@@ -36,6 +36,8 @@ def _normalize_key(key) -> str:
         return "ctrl"
     if vk in (0x10, 0xA0, 0xA1):
         return "shift"
+    if vk is not None and 0x41 <= vk <= 0x5A:
+        return chr(vk).lower()
     char = getattr(key, "char", None)
     if char:
         if char == " ":
@@ -48,7 +50,8 @@ def _normalize_key(key) -> str:
 class GlobalHotkeyManager:
     """Global Windows hotkey listener via pynput.
 
-    - Hold `Alt+Space`: push-to-talk voice switch (press starts, release stops)
+    - Hold `Alt+Space`: push-to-talk AgentSwitch voice router (press starts, release stops)
+    - Press `Alt+D`: trigger the currently active Agent's own native voice input
     - Press `Ctrl+Shift+Space`: toggle Mission Control overlay
     """
 
@@ -58,10 +61,12 @@ class GlobalHotkeyManager:
         on_ptt_start: Callable[[], None],
         on_ptt_stop: Callable[[], None],
         on_toggle_overlay: Callable[[], None],
+        on_native_voice: Optional[Callable[[], None]] = None,
     ) -> None:
         self.on_ptt_start = on_ptt_start
         self.on_ptt_stop = on_ptt_stop
         self.on_toggle_overlay = on_toggle_overlay
+        self.on_native_voice = on_native_voice
 
         self.available = pynput_keyboard is not None
         self.reason = "" if self.available else "pynput not installed (pip install pynput)"
@@ -71,6 +76,7 @@ class GlobalHotkeyManager:
         self._pressed: Set[str] = set()
         self._ptt_active = False
         self._last_toggle_ts = 0.0
+        self._last_native_voice_ts = 0.0
 
     def start(self) -> bool:
         if not self.available:
@@ -85,7 +91,9 @@ class GlobalHotkeyManager:
             )
             self._listener.daemon = True
             self._listener.start()
-            logger.info("Global hotkeys active: Hold Alt+Space (PTT), Ctrl+Shift+Space (Toggle)")
+            logger.info(
+                "Global hotkeys active: Hold Alt+Space (Switch), Alt+D (App Native Voice), Ctrl+Shift+Space (Toggle)"
+            )
             return True
         except Exception as exc:
             logger.warning("Failed to start pynput hotkey listener: %s", exc)
@@ -107,6 +115,7 @@ class GlobalHotkeyManager:
             return
         trigger_ptt_start = False
         trigger_toggle = False
+        trigger_native_voice = False
         now = time.time()
 
         with self._lock:
@@ -115,6 +124,7 @@ class GlobalHotkeyManager:
             has_shift = "shift" in self._pressed
             has_alt = "alt" in self._pressed
             has_space = "space" in self._pressed
+            has_d = "d" in self._pressed
 
             if has_ctrl and has_shift and has_space:
                 if now - self._last_toggle_ts > 0.35:
@@ -124,11 +134,17 @@ class GlobalHotkeyManager:
                 if not self._ptt_active:
                     self._ptt_active = True
                     trigger_ptt_start = True
+            elif has_alt and has_d and not has_ctrl and not has_shift and not self._ptt_active:
+                if self.on_native_voice is not None and (now - self._last_native_voice_ts > 0.45):
+                    self._last_native_voice_ts = now
+                    trigger_native_voice = True
 
         if trigger_toggle:
             threading.Thread(target=self._safe_call, args=(self.on_toggle_overlay,), daemon=True).start()
         elif trigger_ptt_start:
             threading.Thread(target=self._safe_call, args=(self.on_ptt_start,), daemon=True).start()
+        elif trigger_native_voice and self.on_native_voice is not None:
+            threading.Thread(target=self._safe_call, args=(self.on_native_voice,), daemon=True).start()
 
     def _on_release(self, key) -> None:
         name = _normalize_key(key)

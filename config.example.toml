@@ -65,6 +65,24 @@ enabled = true
 ptt = "alt+space"
 # Toggle Mission Control overlay
 toggle_overlay = "ctrl+shift+space"
+# Press Alt+D to trigger the currently active Agent's own native voice input
+native_voice = "alt+d"
+
+[voice]
+enabled = true
+# Optional fallback to Windows native Win+H voice typing if an app has no detectable mic button
+fallback_win_h = false
+uia_max_depth = 16
+
+[voice_triggers]
+# Optional per-app overrides for Alt+D native voice triggering:
+#   "uia:Dictate,Voice,Microphone,语音,听写"
+#   "hotkey:ctrl+alt+v"
+#   "click:0.92,0.88"
+# chatgpt = "uia:Dictate,Start dictation,语音,Voice"
+# claude = "uia:Dictate,Voice,Microphone,语音"
+# cursor = "uia:Voice,Dictate,Microphone,Start Dictation"
+# antigravity = "uia:Voice,Dictate,Microphone,语音"
 
 [aliases]
 # Custom nicknames for any AI provider or desktop app.

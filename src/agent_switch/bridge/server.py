@@ -142,6 +142,8 @@ class BridgeServer:
         on_minimize_request: Optional[Callable[[Optional[Session], str], Awaitable[SwitchResult]]] = None,
         on_launch_provider_request: Optional[Callable[[str], Awaitable[SwitchResult]]] = None,
         on_tab_index_request: Optional[Callable[[int], Awaitable[SwitchResult]]] = None,
+        on_native_voice_request: Optional[Callable[[], Awaitable[Dict[str, Any]]]] = None,
+        on_voice_inspect_request: Optional[Callable[[], Dict[str, Any]]] = None,
         on_aliases_update: Optional[Callable[[Dict[str, List[str]]], Dict[str, Any]]] = None,
         on_ws_clients_change: Optional[Callable[[int], None]] = None,
         on_shutdown_request: Optional[Callable[[], None]] = None,
@@ -155,6 +157,8 @@ class BridgeServer:
         self.on_minimize_request = on_minimize_request
         self.on_launch_provider_request = on_launch_provider_request
         self.on_tab_index_request = on_tab_index_request
+        self.on_native_voice_request = on_native_voice_request
+        self.on_voice_inspect_request = on_voice_inspect_request
         self.on_aliases_update = on_aliases_update
         self.on_ws_clients_change = on_ws_clients_change
         self.on_shutdown_request = on_shutdown_request
@@ -454,6 +458,22 @@ class BridgeServer:
             await self._write_http_json(writer, 200, {"ok": True, **info})
             return
 
+        if path == "/voice/trigger" and method == "POST":
+            if self.on_native_voice_request is not None:
+                res = await self.on_native_voice_request()
+            else:
+                res = await self.trigger_web_voice_via_extension()
+            await self._write_http_json(writer, 200, res)
+            return
+
+        if path == "/voice/inspect" and method == "GET":
+            if self.on_voice_inspect_request is not None:
+                info = self.on_voice_inspect_request()
+            else:
+                info = {"window": None, "buttons": []}
+            await self._write_http_json(writer, 200, info)
+            return
+
         if path == "/shutdown" and method == "POST":
             await self._write_http_json(writer, 200, {"ok": True, "message": "Shutting down"})
             if self.on_shutdown_request is not None:
@@ -630,6 +650,30 @@ class BridgeServer:
             action="error",
             message=str(err),
         )
+
+    async def trigger_web_voice_via_extension(self) -> Dict[str, Any]:
+        """Ask the connected browser extension to click the active AI tab's native mic button."""
+        resp = await self.send_extension_command("trigger_native_voice", {}, timeout=2.0)
+        if resp and resp.get("ok"):
+            provider = str(resp.get("provider") or "browser")
+            label = str(resp.get("label") or "mic")
+            return {
+                "ok": True,
+                "method": "extension_dom",
+                "provider": provider,
+                "matched_label": label,
+                "message": f"Started {provider} web voice ({label})",
+            }
+        return {
+            "ok": False,
+            "method": "not_found",
+            "provider": str((resp or {}).get("provider") or "browser"),
+            "matched_label": "",
+            "message": str(
+                (resp or {}).get("error")
+                or "No browser extension connected or no mic button on active tab."
+            ),
+        }
 
     async def _handle_websocket(
         self,

@@ -21,7 +21,12 @@ from .models import (
     Session,
     SwitchResult,
 )
-from .platform import WindowsController, WindowsWindowWatcher
+from .platform import (
+    NativeVoiceTrigger,
+    WindowsController,
+    WindowsWindowWatcher,
+    is_browser_process,
+)
 from .platform.windows import PROVIDER_HOME_URLS
 from .router import HybridRouter, build_hotword_list
 from .store import SessionStore
@@ -45,6 +50,11 @@ class AgentSwitchApp:
             custom_aliases=config.aliases,
         )
         self.windows = WindowsController()
+        self.voice_trigger = NativeVoiceTrigger(
+            uia_max_depth=config.voice.uia_max_depth,
+            uia_timeout_sec=config.voice.uia_timeout_sec,
+            fallback_win_h=config.voice.fallback_win_h,
+        )
         self.watcher = WindowsWindowWatcher(
             self.store,
             self.windows,
@@ -61,6 +71,8 @@ class AgentSwitchApp:
             on_minimize_request=self._execute_minimize_request,
             on_launch_provider_request=self._execute_launch_provider,
             on_tab_index_request=self._execute_switch_tab_index,
+            on_native_voice_request=self._execute_native_voice_trigger,
+            on_voice_inspect_request=self._inspect_foreground_voice_buttons,
             on_aliases_update=lambda a: self.update_aliases(a, persist=True),
             on_ws_clients_change=self._on_ws_clients_change,
             on_shutdown_request=self._on_remote_shutdown,
@@ -153,6 +165,7 @@ class AgentSwitchApp:
                 on_ptt_start=self._on_ptt_start,
                 on_ptt_stop=self._on_ptt_stop,
                 on_toggle_overlay=self._on_toggle_overlay,
+                on_native_voice=self._on_native_voice_hotkey if self.config.voice.enabled else None,
             )
             self.hotkeys.start()
 
@@ -508,6 +521,80 @@ class AgentSwitchApp:
             )
 
     # ---- Voice PTT & Hotkey callbacks ----
+
+    def _inspect_foreground_voice_buttons(self) -> dict:
+        fg = self.windows.get_foreground_window_info()
+        if not fg or not fg.hwnd:
+            return {"window": None, "buttons": []}
+        buttons = self.voice_trigger.inspect_window_buttons(fg.hwnd, limit=40)
+        return {
+            "window": {
+                "hwnd": fg.hwnd,
+                "provider": fg.provider,
+                "process_name": fg.process_name,
+                "title": fg.title,
+            },
+            "buttons": buttons,
+        }
+
+    async def _execute_native_voice_trigger(self) -> dict:
+        """Trigger the currently focused Agent's own built-in voice input (web DOM or desktop UIA/hotkey)."""
+        fg = self.windows.get_foreground_window_info()
+        if fg is None or not fg.hwnd:
+            return {
+                "ok": False,
+                "method": "not_found",
+                "provider": "",
+                "message": "No active foreground window detected.",
+            }
+
+        provider = fg.provider or "desktop"
+        custom_rule = self.config.voice_triggers.get(provider, "")
+
+        # 1. If active window is Chrome/Edge and extension is connected, click DOM mic button first
+        if is_browser_process(fg.process_name) and not custom_rule and self.bridge.ws_client_count > 0:
+            web_res = await self.bridge.trigger_web_voice_via_extension()
+            if web_res.get("ok"):
+                return web_res
+
+        # 2. Desktop native voice trigger (UIA InvokePattern / custom hotkey / click)
+        loop = asyncio.get_running_loop()
+        res = await loop.run_in_executor(
+            None,
+            lambda: self.voice_trigger.trigger_desktop(
+                fg.hwnd, provider, custom_rule=custom_rule
+            ),
+        )
+        return res.to_dict()
+
+    def _on_native_voice_hotkey(self) -> None:
+        """Triggered by pressing Alt+D: activate the focused Agent's native voice input."""
+        if not self._loop or not self._loop.is_running():
+            return
+        try:
+            fut = asyncio.run_coroutine_threadsafe(
+                self._execute_native_voice_trigger(), self._loop
+            )
+            res = fut.result(timeout=4.0)
+        except Exception as exc:
+            logger.warning("Native voice trigger failed: %s", exc)
+            if self.ui:
+                self.ui.post_pill(f"⚠ Native voice error: {exc}", accent=ACCENT_RED, auto_hide_ms=3000)
+            return
+
+        if self.ui:
+            if res.get("ok"):
+                self.ui.post_pill(
+                    f"🎙 {res.get('message', 'App voice active')}",
+                    accent=ACCENT_GREEN,
+                    auto_hide_ms=2600,
+                )
+            else:
+                self.ui.post_pill(
+                    f"⚠ {res.get('message', 'No native mic button found')}",
+                    accent=ACCENT_AMBER,
+                    auto_hide_ms=4200,
+                )
 
     def _on_toggle_overlay(self) -> None:
         if self.ui:
