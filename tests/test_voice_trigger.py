@@ -68,39 +68,64 @@ class TestNativeVoiceTrigger(unittest.TestCase):
         self.assertEqual(parse_hotkey_spec("alt+d"), ({"alt"}, "d"))
         self.assertEqual(parse_hotkey_spec("right_ctrl"), (set(), "right_ctrl"))
 
-        from unittest.mock import MagicMock
+        import threading
+
+        class _FakeSuppress(Exception):
+            pass
+
+        events = []
+        ev_start = threading.Event()
+        ev_stop = threading.Event()
+        ev_voice = threading.Event()
+
+        class _FakeListener:
+            def __init__(self) -> None:
+                self.suppressed = 0
+
+            def suppress_event(self) -> None:
+                self.suppressed += 1
+                raise _FakeSuppress()
 
         mgr = GlobalHotkeyManager(
-            on_ptt_start=lambda: None,
-            on_ptt_stop=lambda: None,
-            on_toggle_overlay=lambda: None,
-            on_native_voice=lambda: None,
+            on_ptt_start=lambda: (events.append("ptt_start"), ev_start.set()),
+            on_ptt_stop=lambda: (events.append("ptt_stop"), ev_stop.set()),
+            on_toggle_overlay=lambda: events.append("toggle"),
+            on_native_voice=lambda: (events.append("voice"), ev_voice.set()),
             ptt_spec="alt+space",
             toggle_spec="ctrl+shift+space",
             native_voice_spec="alt+d",
         )
-        fake_listener = MagicMock()
+        fake_listener = _FakeListener()
         mgr._listener = fake_listener
 
         class _Data:
             def __init__(self, vk: int) -> None:
                 self.vkCode = vk
 
-        # Press Left Alt (0xA4) -> NOT suppressed, tracked
+        # 1. Press Left Alt (0xA4) -> NOT suppressed
         self.assertTrue(mgr._win32_event_filter(0x0104, _Data(0xA4)))
-        fake_listener.suppress_event.assert_not_called()
+        self.assertEqual(fake_listener.suppressed, 0)
 
-        # Press Space (0x20) while Alt held -> MUST suppress so Windows doesn't chime!
-        self.assertTrue(mgr._win32_event_filter(0x0104, _Data(0x20)))
-        self.assertEqual(fake_listener.suppress_event.call_count, 1)
+        # 2. Press Space (0x20) while Alt held -> MUST suppress (raising!) AND fire ptt_start!
+        with self.assertRaises(_FakeSuppress):
+            mgr._win32_event_filter(0x0104, _Data(0x20))
+        self.assertTrue(ev_start.wait(timeout=1.0))
 
-        # Release Space -> MUST also suppress keyup
-        self.assertTrue(mgr._win32_event_filter(0x0105, _Data(0x20)))
-        self.assertEqual(fake_listener.suppress_event.call_count, 2)
+        # 3. Repeated Space while holding -> suppressed without re-firing ptt_start
+        with self.assertRaises(_FakeSuppress):
+            mgr._win32_event_filter(0x0104, _Data(0x20))
+        self.assertEqual(events.count("ptt_start"), 1)
 
-        # Press D (0x44) while Alt held -> MUST suppress so Chrome/Electron doesn't hijack!
-        self.assertTrue(mgr._win32_event_filter(0x0104, _Data(0x44)))
-        self.assertEqual(fake_listener.suppress_event.call_count, 3)
+        # 4. Release Space -> MUST suppress keyup AND fire ptt_stop!
+        with self.assertRaises(_FakeSuppress):
+            mgr._win32_event_filter(0x0105, _Data(0x20))
+        self.assertTrue(ev_stop.wait(timeout=1.0))
+
+        # 5. Press D (0x44) while Alt held -> MUST suppress AND fire native_voice!
+        with self.assertRaises(_FakeSuppress):
+            mgr._win32_event_filter(0x0104, _Data(0x44))
+        self.assertTrue(ev_voice.wait(timeout=1.0))
+        self.assertEqual(fake_listener.suppressed, 4)
 
     def test_parse_trigger_rule_and_config_loading(self) -> None:
         self.assertEqual(parse_trigger_rule("hotkey:ctrl+alt+v"), ("hotkey", "ctrl+alt+v"))

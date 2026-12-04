@@ -226,7 +226,12 @@ class GlobalHotkeyManager:
         return _effective_mods(pressed_set) == spec_mods
 
     def _win32_event_filter(self, msg: int, data) -> bool:
-        """Low-level Win32 hook filter: swallows matched hotkey trigger keys silently."""
+        """Low-level Win32 hook filter: dispatches matched hotkeys and swallows them from Windows.
+
+        NOTE: `Listener.suppress_event()` works by raising `SystemHook.SuppressException`, which
+        skips pynput's `on_press`/`on_release` callbacks for that key. Therefore we dispatch our
+        action cleanly in a background thread RIGHT BEFORE calling `suppress_event()`.
+        """
         vk = int(getattr(data, "vkCode", 0))
         if vk == _VK_MENU_MASK:
             return True
@@ -235,38 +240,83 @@ class GlobalHotkeyManager:
         if not name:
             return True
 
+        now = time.time()
+
         if msg in _PRESS_MSGS:
-            self._hook_pressed.add(name)
+            trigger_toggle = False
+            trigger_ptt_start = False
+            trigger_native_voice = False
             should_suppress = False
 
-            if self._matches_spec(name, self._hook_pressed, self._toggle_mods, self._toggle_key):
-                should_suppress = True
-            elif self._matches_spec(name, self._hook_pressed, self._ptt_mods, self._ptt_key):
-                should_suppress = True
-            elif self.on_native_voice is not None and self._matches_spec(
-                name, self._hook_pressed, self._voice_mods, self._voice_key
-            ):
-                should_suppress = True
-            elif self._ptt_active and name == self._ptt_key:
-                # Suppress OS key-repeat while holding PTT key!
-                should_suppress = True
+            with self._lock:
+                self._hook_pressed.add(name)
+                if self._matches_spec(name, self._hook_pressed, self._toggle_mods, self._toggle_key):
+                    should_suppress = True
+                    if now - self._last_toggle_ts > 0.35:
+                        self._last_toggle_ts = now
+                        trigger_toggle = True
+                elif self._matches_spec(name, self._hook_pressed, self._ptt_mods, self._ptt_key):
+                    should_suppress = True
+                    if not self._ptt_active:
+                        self._ptt_active = True
+                        trigger_ptt_start = True
+                elif self._ptt_active and name == self._ptt_key:
+                    # Swallow OS key-repeat while holding PTT key
+                    should_suppress = True
+                elif (
+                    self.on_native_voice is not None
+                    and not self._ptt_active
+                    and self._matches_spec(name, self._hook_pressed, self._voice_mods, self._voice_key)
+                ):
+                    should_suppress = True
+                    if now - self._last_native_voice_ts > 0.45:
+                        self._last_native_voice_ts = now
+                        trigger_native_voice = True
+
+                if should_suppress:
+                    self._suppressed_vks.add(vk)
+                    if "alt" in _effective_mods(self._hook_pressed):
+                        self._alt_used_for_hotkey = True
+
+            if trigger_toggle:
+                threading.Thread(target=self._safe_call, args=(self.on_toggle_overlay,), daemon=True).start()
+            elif trigger_ptt_start:
+                threading.Thread(target=self._safe_call, args=(self.on_ptt_start,), daemon=True).start()
+            elif trigger_native_voice and self.on_native_voice is not None:
+                threading.Thread(target=self._safe_call, args=(self.on_native_voice,), daemon=True).start()
 
             if should_suppress and self._listener is not None:
-                self._suppressed_vks.add(vk)
-                if "alt" in _effective_mods(self._hook_pressed):
-                    self._alt_used_for_hotkey = True
                 self._listener.suppress_event()
             return True
 
         if msg in _RELEASE_MSGS:
-            self._hook_pressed.discard(name)
-            if vk in self._suppressed_vks and self._listener is not None:
-                self._suppressed_vks.discard(vk)
-                self._listener.suppress_event()
-            if vk in _VK_ALT and self._alt_used_for_hotkey:
-                self._alt_used_for_hotkey = False
-                # Mask bare Alt release so Windows / Electron doesn't focus File/Edit menu bar
+            trigger_ptt_stop = False
+            should_suppress = False
+            mask_alt = False
+
+            with self._lock:
+                self._hook_pressed.discard(name)
+                if self._ptt_active:
+                    released_trigger = name == self._ptt_key
+                    missing_mod = not self._ptt_mods.issubset(_effective_mods(self._hook_pressed))
+                    if released_trigger or missing_mod:
+                        self._ptt_active = False
+                        trigger_ptt_stop = True
+
+                if vk in self._suppressed_vks:
+                    self._suppressed_vks.discard(vk)
+                    should_suppress = True
+
+                if vk in _VK_ALT and self._alt_used_for_hotkey:
+                    self._alt_used_for_hotkey = False
+                    mask_alt = True
+
+            if trigger_ptt_stop:
+                threading.Thread(target=self._safe_call, args=(self.on_ptt_stop,), daemon=True).start()
+            if mask_alt:
                 threading.Thread(target=_mask_windows_alt_menu, daemon=True).start()
+            if should_suppress and self._listener is not None:
+                self._listener.suppress_event()
             return True
 
         return True
@@ -278,13 +328,18 @@ class GlobalHotkeyManager:
         if self._listener is not None:
             return True
         try:
-            kwargs = {
-                "on_press": self._on_press,
-                "on_release": self._on_release,
-            }
             if sys.platform == "win32":
-                kwargs["win32_event_filter"] = self._win32_event_filter
-            self._listener = pynput_keyboard.Listener(**kwargs)
+                # On Windows, _win32_event_filter handles both dispatch AND silent suppression
+                self._listener = pynput_keyboard.Listener(
+                    on_press=lambda _k: None,
+                    on_release=lambda _k: None,
+                    win32_event_filter=self._win32_event_filter,
+                )
+            else:
+                self._listener = pynput_keyboard.Listener(
+                    on_press=self._on_press,
+                    on_release=self._on_release,
+                )
             self._listener.daemon = True
             self._listener.start()
             logger.info(
