@@ -66,11 +66,11 @@ _EXCLUDE_KEYWORDS: Tuple[str, ...] = (
 )
 
 PROVIDER_VOICE_KEYWORDS: Dict[str, Tuple[str, ...]] = {
-    "chatgpt": ("dictate", "start dictation", "听写", "语音输入", "microphone", "语音"),
+    "chatgpt": ("dictate", "dictate button", "start dictation", "听写", "语音输入", "microphone", "语音"),
     "claude": ("dictate", "voice input", "microphone", "语音输入", "听写", "麦克风", "语音"),
-    "cursor": ("start dictation", "dictate", "voice", "microphone", "语音", "听写"),
-    "vscode": ("start dictation", "dictate", "voice", "microphone", "语音", "听写"),
-    "antigravity": ("dictate", "voice", "microphone", "语音", "听写", "麦克风"),
+    "cursor": ("start dictation", "use voice", "dictate", "voice chat", "voice", "microphone", "语音", "听写"),
+    "vscode": ("start dictation", "use voice", "dictate", "voice chat", "voice", "microphone", "语音", "听写"),
+    "antigravity": ("start dictation", "use voice", "dictate", "voice", "microphone", "语音", "听写", "麦克风"),
 }
 
 _CLICKABLE_CONTROL_TYPES = {
@@ -148,11 +148,13 @@ def score_voice_button_label(
     label: str,
     automation_id: str = "",
     *,
+    help_text: str = "",
+    aria_props: str = "",
     custom_keywords: Optional[Sequence[str]] = None,
     provider: str = "",
 ) -> float:
     """Score how likely a UI control is the app's native voice dictation button."""
-    combined = f"{label or ''} {automation_id or ''}".strip().lower()
+    combined = f"{label or ''} {automation_id or ''} {help_text or ''} {aria_props or ''}".strip().lower()
     if not combined:
         return 0.0
 
@@ -397,6 +399,32 @@ class NativeVoiceTrigger:
             return self._trigger_with_uia_pkg(hwnd, provider, custom_keywords=custom_keywords)
         return self._trigger_with_powershell_uia(hwnd, provider, custom_keywords=custom_keywords)
 
+    def _collect_uia_buttons_fast(self, auto_mod: Any, hwnd: int) -> List[Any]:
+        """Use native C++ IUIAutomationElement.FindAll(TreeScope_Descendants) to find ALL buttons
+        across arbitrarily deep Electron/Chromium/WinUI windows (Cursor, Antigravity, ChatGPT, Claude)
+        in tens of milliseconds without hitting Python BFS node caps.
+        """
+        root = auto_mod.ControlFromHandle(hwnd)
+        if not root or not getattr(root, "Element", None):
+            return []
+
+        uia = auto_mod.uiautomation._AutomationClient.instance().IUIAutomation
+        prop_ct = auto_mod.PropertyId.ControlTypeProperty
+        cond = uia.CreatePropertyCondition(prop_ct, auto_mod.ControlType.ButtonControl)
+        for extra_ct in (
+            auto_mod.ControlType.CheckBoxControl,
+            auto_mod.ControlType.MenuItemControl,
+            auto_mod.ControlType.SplitButtonControl,
+        ):
+            cond = uia.CreateOrCondition(cond, uia.CreatePropertyCondition(prop_ct, extra_ct))
+
+        # TreeScope_Descendants = 4
+        arr = root.Element.FindAll(4, cond)
+        if not arr:
+            return []
+        count = int(arr.Length)
+        return [arr.GetElement(i) for i in range(count)]
+
     def _trigger_with_uia_pkg(
         self,
         hwnd: int,
@@ -406,81 +434,93 @@ class NativeVoiceTrigger:
     ) -> VoiceTriggerResult:
         import uiautomation as auto  # type: ignore
 
-        deadline = time.perf_counter() + self.uia_timeout_sec
         best_score = 0.0
-        best_ctrl = None
+        best_el = None
         best_label = ""
         best_rect = None
 
         try:
             with auto.UIAutomationInitializerInThread():
-                root = auto.ControlFromHandle(hwnd)
-                if not root:
+                elements = self._collect_uia_buttons_fast(auto, hwnd)
+                if not elements:
                     return VoiceTriggerResult(
                         ok=False,
                         method="not_found",
-                        message=f"Could not inspect UI tree for {provider}",
+                        message=f"Could not find UI buttons for {provider}",
                         provider=provider,
                     )
 
-                # Iterative BFS up to uia_max_depth, bounded by timeout
-                queue_items: List[Tuple[Any, int]] = [(root, 0)]
-                visited = 0
-                while queue_items and time.perf_counter() < deadline and visited < 650:
-                    ctrl, depth = queue_items.pop(0)
-                    visited += 1
+                for el in elements:
                     try:
-                        ctype = ctrl.ControlTypeName
+                        if not el.CurrentIsEnabled or el.CurrentIsOffscreen:
+                            continue
+                        name = (el.CurrentName or "").strip()
+                        aid = (el.CurrentAutomationId or "").strip()
+                        htext = (el.CurrentHelpText or "").strip()
+                        aria = (el.CurrentAriaProperties or "").strip()
                     except Exception:
                         continue
 
-                    if ctype in _CLICKABLE_CONTROL_TYPES:
-                        try:
-                            name = (ctrl.Name or "").strip()
-                            aid = (ctrl.AutomationId or "").strip()
-                        except Exception:
-                            name, aid = "", ""
+                    sc = score_voice_button_label(
+                        name,
+                        aid,
+                        help_text=htext,
+                        aria_props=aria,
+                        custom_keywords=custom_keywords,
+                        provider=provider,
+                    )
+                    if sc <= best_score:
+                        continue
 
-                        sc = score_voice_button_label(
-                            name, aid, custom_keywords=custom_keywords, provider=provider
-                        )
-                        if sc > best_score:
-                            try:
-                                enabled = bool(ctrl.IsEnabled)
-                                rect = ctrl.BoundingRectangle
-                                visible = enabled and rect.width() > 0 and rect.height() > 0
-                            except Exception:
-                                visible = False
-                                rect = None
-                            if visible:
-                                best_score = sc
-                                best_ctrl = ctrl
-                                best_label = name or aid
-                                best_rect = rect
-                                if best_score >= 10.0:
-                                    break
+                    try:
+                        rect = el.CurrentBoundingRectangle
+                        width = rect.right - rect.left
+                        height = rect.bottom - rect.top
+                        if width <= 0 or height <= 0:
+                            continue
+                    except Exception:
+                        continue
 
-                    if depth < self.uia_max_depth:
+                    best_score = sc
+                    best_el = el
+                    best_label = name or htext or aid or "voice"
+                    best_rect = rect
+                    if best_score >= 14.0:
+                        break
+
+                if best_el is None:
+                    sample_names: List[str] = []
+                    for el in elements:
                         try:
-                            for child in ctrl.GetChildren():
-                                queue_items.append((child, depth + 1))
+                            if el.CurrentIsOffscreen:
+                                continue
+                            nm = (el.CurrentName or el.CurrentHelpText or el.CurrentAutomationId or "").strip()
+                            if nm and nm not in sample_names:
+                                sample_names.append(nm[:32])
+                            if len(sample_names) >= 12:
+                                break
                         except Exception:
                             pass
-
-                if best_ctrl is None:
+                    logger.info(
+                        "No voice button matched in %s (%d buttons). Sample visible buttons: %s",
+                        provider,
+                        len(elements),
+                        sample_names,
+                    )
                     return VoiceTriggerResult(
                         ok=False,
                         method="not_found",
                         message=(
-                            f"No native voice button detected in {provider}. "
-                            "Check GET /voice/inspect or set [voice_triggers] in config.toml."
+                            f"No native voice button detected in {provider} ({len(elements)} buttons scanned). "
+                            "Check console log or GET /voice/inspect."
                         ),
                         provider=provider,
                     )
 
-                # Prefer UIA InvokePattern (zero mouse movement, ignores Alt modifier)
+                # 1. Prefer native UIA InvokePattern (zero mouse movement, ignores Alt modifier)
                 try:
-                    inv = best_ctrl.GetInvokePattern()
+                    ctrl = auto.Control.CreateControlFromElement(best_el)
+                    inv = ctrl.GetInvokePattern()
                     if inv is not None:
                         inv.Invoke()
                         return VoiceTriggerResult(
@@ -493,9 +533,10 @@ class NativeVoiceTrigger:
                 except Exception:
                     pass
 
-                # TogglePattern fallback
+                # 2. TogglePattern fallback
                 try:
-                    tog = best_ctrl.GetTogglePattern()
+                    ctrl = auto.Control.CreateControlFromElement(best_el)
+                    tog = ctrl.GetTogglePattern()
                     if tog is not None:
                         tog.Toggle()
                         return VoiceTriggerResult(
@@ -508,7 +549,7 @@ class NativeVoiceTrigger:
                 except Exception:
                     pass
 
-                # Bounding-box click fallback (restores cursor)
+                # 3. Bounding-box click fallback (restores cursor)
                 if best_rect is not None:
                     cx = int((best_rect.left + best_rect.right) / 2)
                     cy = int((best_rect.top + best_rect.bottom) / 2)
@@ -537,52 +578,41 @@ class NativeVoiceTrigger:
                 provider=provider,
             )
 
-    def _inspect_with_uia_pkg(self, hwnd: int, *, limit: int = 40) -> List[Dict[str, Any]]:
+    def _inspect_with_uia_pkg(self, hwnd: int, *, limit: int = 60) -> List[Dict[str, Any]]:
         import uiautomation as auto  # type: ignore
 
         found: List[Dict[str, Any]] = []
-        deadline = time.perf_counter() + self.uia_timeout_sec
         try:
             with auto.UIAutomationInitializerInThread():
-                root = auto.ControlFromHandle(hwnd)
-                if not root:
-                    return []
-                queue_items: List[Tuple[Any, int]] = [(root, 0)]
-                visited = 0
-                while queue_items and time.perf_counter() < deadline and visited < 650 and len(found) < limit:
-                    ctrl, depth = queue_items.pop(0)
-                    visited += 1
+                elements = self._collect_uia_buttons_fast(auto, hwnd)
+                for el in elements:
                     try:
-                        ctype = ctrl.ControlTypeName
+                        if el.CurrentIsOffscreen:
+                            continue
+                        name = (el.CurrentName or "").strip()
+                        aid = (el.CurrentAutomationId or "").strip()
+                        htext = (el.CurrentHelpText or "").strip()
+                        aria = (el.CurrentAriaProperties or "").strip()
+                        rect = el.CurrentBoundingRectangle
+                        if (name or aid or htext) and (rect.right - rect.left) > 0 and (rect.bottom - rect.top) > 0:
+                            found.append(
+                                {
+                                    "name": name,
+                                    "automation_id": aid,
+                                    "help_text": htext,
+                                    "score": round(
+                                        score_voice_button_label(name, aid, help_text=htext, aria_props=aria),
+                                        2,
+                                    ),
+                                    "rect": [rect.left, rect.top, rect.right, rect.bottom],
+                                }
+                            )
                     except Exception:
-                        continue
-                    if ctype in _CLICKABLE_CONTROL_TYPES:
-                        try:
-                            name = (ctrl.Name or "").strip()
-                            aid = (ctrl.AutomationId or "").strip()
-                            rect = ctrl.BoundingRectangle
-                            if (name or aid) and rect.width() > 0 and rect.height() > 0:
-                                found.append(
-                                    {
-                                        "name": name,
-                                        "automation_id": aid,
-                                        "control_type": ctype,
-                                        "score": round(score_voice_button_label(name, aid), 2),
-                                        "rect": [rect.left, rect.top, rect.right, rect.bottom],
-                                    }
-                                )
-                        except Exception:
-                            pass
-                    if depth < self.uia_max_depth:
-                        try:
-                            for child in ctrl.GetChildren():
-                                queue_items.append((child, depth + 1))
-                        except Exception:
-                            pass
+                        pass
         except Exception as exc:
             logger.debug("UIA inspect failed: %s", exc)
         found.sort(key=lambda x: x["score"], reverse=True)
-        return found
+        return found[:limit]
 
     def _inspect_with_powershell_uia(self, hwnd: int, *, limit: int = 40) -> List[Dict[str, Any]]:
         """Pure-stdlib fallback using .NET System.Windows.Automation in PowerShell."""

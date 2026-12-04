@@ -29,6 +29,7 @@ from agent_switch.platform.voice_trigger import (
 from agent_switch.platform.windows import WindowInfo
 from agent_switch.router import HybridRouter
 from agent_switch.store import SessionStore
+from agent_switch.ui.hotkeys import GlobalHotkeyManager, parse_hotkey_spec
 from tests.test_bridge import _encode_client_masked_frame
 
 
@@ -54,6 +55,52 @@ class TestNativeVoiceTrigger(unittest.TestCase):
         # Custom keywords get highest boost
         s_custom = score_voice_button_label("Talk to Claude", custom_keywords=["talk to claude"])
         self.assertGreaterEqual(s_custom, 14.0)
+
+        # HelpText / AriaProperties matching (for icon-only Electron buttons in Cursor/Antigravity)
+        s_help = score_voice_button_label("", "", help_text="Start Dictation", provider="cursor")
+        self.assertGreaterEqual(s_help, 10.0)
+        s_aria = score_voice_button_label("", "", aria_props="label=语音输入", provider="antigravity")
+        self.assertGreaterEqual(s_aria, 10.0)
+
+    def test_hotkey_spec_parsing_and_win32_silent_suppression(self) -> None:
+        self.assertEqual(parse_hotkey_spec("alt+space"), ({"alt"}, "space"))
+        self.assertEqual(parse_hotkey_spec("ctrl+shift+space"), ({"ctrl", "shift"}, "space"))
+        self.assertEqual(parse_hotkey_spec("alt+d"), ({"alt"}, "d"))
+        self.assertEqual(parse_hotkey_spec("right_ctrl"), (set(), "right_ctrl"))
+
+        from unittest.mock import MagicMock
+
+        mgr = GlobalHotkeyManager(
+            on_ptt_start=lambda: None,
+            on_ptt_stop=lambda: None,
+            on_toggle_overlay=lambda: None,
+            on_native_voice=lambda: None,
+            ptt_spec="alt+space",
+            toggle_spec="ctrl+shift+space",
+            native_voice_spec="alt+d",
+        )
+        fake_listener = MagicMock()
+        mgr._listener = fake_listener
+
+        class _Data:
+            def __init__(self, vk: int) -> None:
+                self.vkCode = vk
+
+        # Press Left Alt (0xA4) -> NOT suppressed, tracked
+        self.assertTrue(mgr._win32_event_filter(0x0104, _Data(0xA4)))
+        fake_listener.suppress_event.assert_not_called()
+
+        # Press Space (0x20) while Alt held -> MUST suppress so Windows doesn't chime!
+        self.assertTrue(mgr._win32_event_filter(0x0104, _Data(0x20)))
+        self.assertEqual(fake_listener.suppress_event.call_count, 1)
+
+        # Release Space -> MUST also suppress keyup
+        self.assertTrue(mgr._win32_event_filter(0x0105, _Data(0x20)))
+        self.assertEqual(fake_listener.suppress_event.call_count, 2)
+
+        # Press D (0x44) while Alt held -> MUST suppress so Chrome/Electron doesn't hijack!
+        self.assertTrue(mgr._win32_event_filter(0x0104, _Data(0x44)))
+        self.assertEqual(fake_listener.suppress_event.call_count, 3)
 
     def test_parse_trigger_rule_and_config_loading(self) -> None:
         self.assertEqual(parse_trigger_rule("hotkey:ctrl+alt+v"), ("hotkey", "ctrl+alt+v"))

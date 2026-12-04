@@ -173,6 +173,9 @@ class AgentSwitchApp:
                 on_ptt_stop=self._on_ptt_stop,
                 on_toggle_overlay=self._on_toggle_overlay,
                 on_native_voice=self._on_native_voice_hotkey if self.config.voice.enabled else None,
+                ptt_spec=self.config.hotkeys.ptt,
+                toggle_spec=self.config.hotkeys.toggle_overlay,
+                native_voice_spec=self.config.hotkeys.native_voice,
             )
             self.hotkeys.start()
 
